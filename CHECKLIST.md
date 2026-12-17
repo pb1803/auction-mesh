@@ -45,7 +45,9 @@
 - [x] Add C++ optimizer strategy panel, room share modal and event activity feed.
 - [x] Add light theme by default and optional dark theme.
 - [x] Complete Next.js production build/typecheck.
-- [ ] Review real browser screenshots for desktop, tablet and phone sizes.
+- [x] Review real browser screenshots at desktop (1440px) and phone-width responsive (390px) layouts.
+- [x] Automate public browser room creation, franchise joining, player nomination, bidding, settlement, analytics, results and dark theme in Chromium.
+- [ ] Review tablet-width screenshots and test real Android/iOS touch devices.
 - [ ] Complete keyboard navigation, focus sequence and screen reader audit.
 - [ ] Test Chrome, Firefox, Edge and mobile Safari manually.
 - [ ] Test degraded networks, Render cold starts and background-tab recovery.
@@ -73,7 +75,9 @@
 - [ ] Measure latency, database query cost, cold start and memory usage on free tiers.
 - [ ] Create architecture diagram, demo data and faculty/interview walkthrough.
 - [ ] Write README case study: concurrency race, SQL lock, optimization complexity and trade-offs.
-- [ ] Final accessibility, responsive screenshot and public-hosted acceptance checks.
+- [x] Public-hosted HTTPS/WSS end-to-end acceptance test.
+- [x] Chromium desktop + phone-width responsive acceptance test.
+- [ ] Final accessibility, real-device mobile browser and load/security acceptance checks.
 
 ## Optional advanced roadmap
 - [ ] Cross-instance WebSocket fanout with pub/sub and multiple server replicas.
@@ -85,3 +89,8 @@
 Vercel Hobby frontend; Render Free C++ Docker backend; Neon Free PostgreSQL.
 The free tiers can sleep and have usage limits. No paid infrastructure is required for the current demonstration, but uptime and scaling are not guaranteed.
 The auction uses fictional players and virtual credits only; no betting, actual payouts or real-money transactions.
+
+## Verified browser evidence
+- [x] [Browser UI suite](https://github.com/pb1803/auction-mesh/actions/runs/50075872866) — desktop and 390px responsive Chromium, room entry, host nomination, guest bidding, settlement, analytics, results and dark mode. Nine screenshot artifacts are attached to the run.
+- [x] [Latest four-job CI](https://github.com/pb1803/auction-mesh/actions/runs/50075872823) — C++ engine, server integration, frontend production build and Docker smoke all green.
+- [x] [Hosted production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50073302145) — public Vercel/Render/Neon HTTPS and WSS end-to-end tests green.

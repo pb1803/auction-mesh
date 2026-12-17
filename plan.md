@@ -27,7 +27,8 @@ A polished, demonstrable private cricket-style multiplayer auction (no real mone
 - [x] M11 frontend v2 redesign: light indigo/orange theme, reusable Radix components, mobile nav, player market, analytics, richer bidding and exportable results.
 
 ## Open milestones
-- [ ] M12 Visual QA, accessibility, mobile browser and offline/reconnect acceptance.
+- [x] M12a Public Chromium desktop + 390px responsive browser flow, screenshots and dark mode.
+- [ ] M12b Tablet, real-device mobile browser, keyboard accessibility and offline/reconnect acceptance.
 - [ ] M13 Server-authoritative lot countdown and configurable auction/game settings.
 - [ ] M14 Host recovery, player import and configurable roles/teams.
 - [ ] M15 Concurrency load, security scanning, observability, recovery drills and benchmarks.

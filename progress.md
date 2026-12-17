@@ -14,10 +14,13 @@
 - [x] Responsive v2 frontend: Tailwind v4, Radix components, Sonner, Recharts and branded light/indigo/orange theme.
 - [x] Live/final roster strength ranking, best-value acquisition, results sharing and CSV export.
 - [x] Frontend TypeScript and Next.js production build passed.
-- [x] Docker, engine, frontend, integration full CI green in run 50073003086.
+- [x] GitHub four-job CI green on latest verified code in run 50075872823.
+- [x] Chromium automated browser acceptance passed in run 50075872866: two participants, desktop and 390px responsive, nominated player, live bid, settlement, analytics, final results and dark mode.
+- [x] Nine browser screenshots downloaded and visually inspected; remaining tablet and mobile Safari checks are manual.
 
 ## Verified tool references
-- UI build and all CI jobs: https://github.com/pb1803/auction-mesh/actions/runs/50073003086
+- Current four-job CI: https://github.com/pb1803/auction-mesh/actions/runs/50075872823
+- Desktop/mobile responsive Chromium acceptance: https://github.com/pb1803/auction-mesh/actions/runs/50075872866
 - Hosted public flow: https://github.com/pb1803/auction-mesh/actions/runs/50073302145
 
 ## Known limitations
@@ -27,7 +30,7 @@
 - In-memory per-IP limiter, not central rate limiting.
 - Single-instance WSS fanout only, not cross-replica.
 - Standalone C++ rule engine isn't yet the only production rule source.
-- UI browser screenshot, keyboard/a11y and mobile Safari QA are not yet completed.
+- Browser screenshots at desktop and phone-width Chromium are verified; keyboard/accessibility, tablet, and real Android/iOS mobile Safari QA remain.
 - Deeper security, throughput, backup/restore, monitoring and benchmarking remain.
 
 See [CHECKLIST.md](CHECKLIST.md) for remaining work, [docs/ui-design-system.md](docs/ui-design-system.md) for frontend implementation and [plan.md](plan.md) for milestones.
