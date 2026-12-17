@@ -79,7 +79,7 @@ try{
  await guest.getByText("1 / 11").first().waitFor({timeout:30000});
  await guest.screenshot({path:OUT+"/after-bid-mobile.png",fullPage:true});
 
- await host.getByRole("button",{name:"Analytics"}).click();
+ await host.getByRole("button",{name:"Analytics",exact:true}).click();
  await host.getByRole("heading",{name:/draft by the numbers/i}).waitFor({timeout:15000});
  await host.screenshot({path:OUT+"/analytics-desktop.png",fullPage:true});
  await host.getByRole("button",{name:"Results"}).click();
