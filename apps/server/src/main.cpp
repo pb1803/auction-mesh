@@ -144,6 +144,10 @@ int main() {
   try {store=std::make_unique<Store>();}
   catch(const std::exception& e) {std::cerr<<"Startup: "<<e.what()<<'\n';return 1;}
   app().registerHandler("/api/health",[](const HttpRequestPtr&,Callback&& done) {
+    Json::Value j;j["service"]="auctionmesh-api";j["ok"]=true;
+    send(done,j);
+  },{Get});
+  app().registerHandler("/api/ready",[](const HttpRequestPtr&,Callback&& done) {
     Json::Value j;j["service"]="auctionmesh-api";j["ok"]=store->healthy();
     send(done,j,j["ok"].asBool()?200:503);
   },{Get});

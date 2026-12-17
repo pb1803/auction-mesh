@@ -23,7 +23,8 @@ All room methods below require Authorization: Bearer <session_token>.
 - POST /api/rooms/:code/close {} — host only.
 - POST /api/rooms/:code/finish {} — host only.
 - POST /api/rooms/:code/ws-ticket {} — issue a single-use ticket valid for 60 seconds.
-- GET /api/health — database readiness.
+- GET /api/health — process liveness (does not wake Neon).
+- GET /api/ready — database connectivity on demand.
 
 ## WebSocket
 Connect to \`ws://localhost:8080/ws?ticket=<ephemeral_ticket>\` (or WSS in deployment).
