@@ -58,7 +58,7 @@
  --radius-xl:calc(var(--radius) + 4px);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:auto}
 body{margin:0;min-height:100vh;background:var(--background);color:var(--foreground);font-family:"DM Sans",ui-sans-serif,system-ui,sans-serif}
 button,input,select{font:inherit}
 button:not(:disabled){cursor:pointer}
@@ -83,6 +83,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 table{border-spacing:0}
 .recharts-wrapper{outline:none!important}
 .recharts-default-tooltip{border:1px solid var(--border)!important;border-radius:12px!important;box-shadow:0 10px 35px rgba(32,31,64,.12)!important}
+/* Mobile browsers can zoom focused inputs below 16px and misalign touch targets. */
+@media(max-width:640px){.form-input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation-duration:.01ms!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }

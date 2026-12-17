@@ -47,6 +47,8 @@ try{
  await guest.screenshot({path:OUT+"/entry-mobile.png",fullPage:true});
  const joinButton=guest.getByRole("button",{name:/Join this auction/i});
  await joinButton.scrollIntoViewIfNeeded();
+ // Let the layout viewport settle after mobile input focus before a real pointer click.
+ await guest.waitForTimeout(200);
  console.log("Mobile join button geometry",JSON.stringify(await guest.evaluate(()=>{
    const button=document.querySelector('button[type="submit"]');
    if(!button)return null;
