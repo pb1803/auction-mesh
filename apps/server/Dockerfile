@@ -1,6 +1,6 @@
 FROM ubuntu:24.04 AS builder
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  cmake g++ git libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev \
+  cmake g++ make git libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev \
   libmariadb-dev libpq-dev libsqlite3-dev libbrotli-dev libyaml-cpp-dev libhiredis-dev \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /project
