@@ -143,7 +143,7 @@ std::uint64_t append(Db& db,const std::string& room,const std::string& kind,
   return static_cast<std::uint64_t>(std::stoull(seq));
 }
 Result locked_room(Db& db,const std::string& room) {
-  const auto r=db.query(R"SQL(
+  auto r=db.query(R"SQL(
     SELECT status,COALESCE(active_player_id::text,'') AS active,
            COALESCE(leader_team_id::text,'') AS leader, leading_bid
     FROM rooms WHERE id=$1 FOR UPDATE
