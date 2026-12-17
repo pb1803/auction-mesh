@@ -71,3 +71,39 @@ jobs:
           echo $! > /tmp/auctionmesh-server.pid
           trap 'cat /tmp/auctionmesh-server.log; kill $(cat /tmp/auctionmesh-server.pid) 2>/dev/null || true' EXIT
           python3 tests/integration/test_rooms.py
+
+  docker:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: auction_test
+          POSTGRES_PASSWORD: auction_test
+          POSTGRES_DB: auctionmesh_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U auction_test -d auctionmesh_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://auction_test:auction_test@127.0.0.1:5432/auctionmesh_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production API container
+        run: docker build -f apps/server/Dockerfile -t auctionmesh-api:ci .
+      - name: Apply schema to test database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/001_init.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/002_sessions.sql
+      - name: Container runtime smoke test
+        run: |
+          docker run -d --name auctionmesh-api-ci --network host \
+            -e DATABASE_URL -e APP_ORIGIN=http://localhost:3000 -e PORT=8181 auctionmesh-api:ci
+          trap 'docker logs auctionmesh-api-ci; docker rm -f auctionmesh-api-ci >/dev/null 2>&1 || true' EXIT
+          curl --fail --retry 25 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8181/api/health
