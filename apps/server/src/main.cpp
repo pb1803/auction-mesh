@@ -1,4 +1,6 @@
 #include <drogon/drogon.h>
+#include <drogon/WebSocketController.h>
+#include <drogon/WebSocketConnection.h>
 #include "auction/auction.hpp"
 #include <cstdlib>
 #include <functional>
