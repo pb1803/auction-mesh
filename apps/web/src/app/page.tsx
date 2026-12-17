@@ -1,292 +1,171 @@
 "use client";
+import { useMemo,useState } from "react";
+import { Activity,ArrowRight,ArrowUpRight,BarChart3,Check,ChevronRight,Command,Crown,Database,Gavel,Layers3,LoaderCircle,Radio,RefreshCw,ShieldCheck,Sparkles,Target,Trophy,Users,Wallet,WifiOff } from "lucide-react";
+import { toast } from "sonner";
+import { ActivityFeed } from "@/components/auction/activity-feed";
+import { Analytics } from "@/components/auction/analytics";
+import { AuctionStage } from "@/components/auction/auction-stage";
+import { DashboardShell } from "@/components/auction/dashboard-shell";
+import { EntryScreen } from "@/components/auction/entry-screen";
+import { FranchiseGrid,FranchiseStandings } from "@/components/auction/franchise";
+import { PlayerMarket } from "@/components/auction/player-market";
+import { ShareDialog } from "@/components/auction/share-dialog";
+import { StrategyPanel } from "@/components/auction/strategy-panel";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAuctionRoom } from "@/hooks/use-auction-room";
+import { credits,initials } from "@/lib/utils";
+import { ROLE_LABEL,type Player,type Snapshot,type Team,type View } from "@/lib/types";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Activity, ArrowRight, BadgeCheck, Check, ChevronRight, CircleDollarSign,
-  Copy, Database, Gavel, Github, Layers3, LockKeyhole, LogOut,
-  Radio, RefreshCw, ShieldCheck, Sparkles, Trophy, Users, Wifi, WifiOff
-} from "lucide-react";
+export default function Home(){
+ const room=useAuctionRoom();
+ const [view,setView]=useState<View>("overview");
+ const [inviteOpen,setInviteOpen]=useState(false);
+ const {ready,session,snapshot,connection,busy,error,enter,act,optimize,refresh,leave,strategy,strategyBusy}=room;
+ const myTeam=useMemo(()=>snapshot?.teams.find(team=>team.id===snapshot.me?.teamId),[snapshot]);
+ const isHost=Boolean(snapshot?.me?.isHost);
+ const current=snapshot?.players.find(p=>p.id===snapshot.activePlayerId);
+ const totalBid=snapshot?.events.filter(e=>e.kind==="bid_accepted").length??0;
+ const settled=snapshot?.players.filter(p=>p.auctioned).length??0;
+ const playersWon=myTeam?.playerIds.length??0;
+ const spend=myTeam?1000-myTeam.budget:0;
+ const openInvite=()=>setInviteOpen(true);
+ const navigate=(target:View)=>{setView(target);window.scrollTo({top:0,behavior:"smooth"});};
 
-type Role = "batter" | "bowler" | "all_rounder" | "wicketkeeper";
-type Player = {
-  id:string;name:string;role:Role;basePrice:number;performanceScore:number;
-  sold:boolean;auctioned:boolean;teamId:string
-};
-type Team = {id:string;name:string;budget:number;playerIds:string[]};
-type AuctionEvent = {sequence:number;kind:string;teamId:string;playerId:string;amount:number};
-type Session = {roomCode:string;token:string;teamId:string;isHost:boolean};
-type Recommendation = {
-  budget:number;slotsAvailable:number;feasible:boolean;totalCost:number;
-  totalScore:number;nodesExplored:number;
-  selected:{id:string;name:string;price:number;score:number;role:Role}[]
-};
-type Snapshot = {
-  roomCode:string;phase:"lobby"|"bidding"|"complete";version:number;
-  activePlayerId:string|null;leaderTeamId:string|null;leadingBid:number;
-  players:Player[];teams:Team[];events:AuctionEvent[];
-  me?:{teamId:string;isHost:boolean;displayName:string}
-};
-const STORAGE_KEY="auctionmesh.session.v2";
-const roles:Record<Role,string>={
-  batter:"Batter",bowler:"Bowler",all_rounder:"All-rounder",wicketkeeper:"Wicketkeeper"
-};
-const fmt=(n:number)=>new Intl.NumberFormat("en-IN").format(n);
-const initials=(v:string)=>v.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
-const labelRole=(role:Role)=>roles[role];
+ if(!ready)return <StartupScreen/>;
+ if(!session)return <EntryScreen busy={busy} error={error} onEnter={enter}/>;
+ if(!snapshot)return <StartupScreen isReconnecting onLeave={leave}/>;
 
-function errorMessage(data:unknown):string {
-  if(data && typeof data==="object" && "message" in data && typeof data.message==="string")
-    return data.message;
-  return "Request failed. Please retry.";
-}
-async function request<T>(path:string,token?:string,body?:unknown):Promise<T> {
-  const response=await fetch("/api"+path,{
-    method:body===undefined?"GET":"POST",
-    headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},
-    body:body===undefined?undefined:JSON.stringify(body),
-    cache:"no-store"
-  });
-  const data:unknown=await response.json();
-  if(!response.ok)throw new Error(errorMessage(data));
-  return data as T;
-}
-function Meta({label,value}:{label:string;value:string|number}) {
-  return <div className="metric"><span className="metric-label">{label}</span><strong>{value}</strong></div>;
-}
-export default function Home() {
-  const [session,setSession]=useState<Session|null>(null);
-  const [ready,setReady]=useState(false);
-  const [mode,setMode]=useState<"create"|"join">("create");
-  const [displayName,setDisplayName]=useState("");
-  const [teamName,setTeamName]=useState("");
-  const [joinCode,setJoinCode]=useState("");
-  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
-  const [connecting,setConnecting]=useState(false);
-  const [connected,setConnected]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const [status,setStatus]=useState("");
-  const [filter,setFilter]=useState<"all"|Role>("all");
-  const [tab,setTab]=useState<"catalog"|"activity">("catalog");
-  const [strategy,setStrategy]=useState<Recommendation|null>(null);
-  const [strategyBusy,setStrategyBusy]=useState(false);
-  const socket=useRef<WebSocket|null>(null);
-
-  useEffect(()=>{
-    try {
-      const value=sessionStorage.getItem(STORAGE_KEY);
-      if(value) {
-        const parsed=JSON.parse(value) as Session;
-        if(parsed.roomCode && parsed.token && parsed.teamId)setSession(parsed);
-      }
-    } catch {/* A corrupt session is treated as signed out. */}
-    setReady(true);
-  },[]);
-  const sync=useCallback(async (s:Session)=>{
-    const state=await request<Snapshot>("/rooms/"+s.roomCode,s.token);
-    setSnapshot(state);
-    return state;
-  },[]);
-  useEffect(()=>{
-    if(!session)return;
-    let cancelled=false;
-    let retry=0;
-    let timeout:ReturnType<typeof setTimeout>|undefined;
-    const run=async()=>{
-      try {
-        await sync(session);
-        if(cancelled)return;
-        const {ticket}=await request<{ticket:string}>(
-          "/rooms/"+session.roomCode+"/ws-ticket",session.token,{}
-        );
-        if(cancelled)return;
-        const endpoint=process.env.NEXT_PUBLIC_WS_URL??"ws://127.0.0.1:8080/ws";
-        const url=new URL(endpoint);
-        url.searchParams.set("ticket",ticket);
-        const ws=new WebSocket(url.toString());
-        socket.current=ws;
-        ws.onopen=()=>{if(!cancelled){setConnected(true);retry=0;setStatus("");}};
-        ws.onmessage=(event)=>{
-          if(cancelled)return;
-          try {
-            const message=JSON.parse(event.data) as {type:string;data:Snapshot};
-            if(message.type==="snapshot")setSnapshot(previous=>({
-              ...message.data,
-              me:previous?.me
-            }));
-          } catch{/* Ignore malformed frames. */}
-        };
-        ws.onclose=()=>{
-          if(cancelled)return;
-          setConnected(false);
-          timeout=setTimeout(run,Math.min(12000,1000*Math.pow(2,Math.min(retry++,4))));
-        };
-        ws.onerror=()=>{if(!cancelled)setConnected(false);};
-      } catch(err) {
-        if(cancelled)return;
-        setStatus(err instanceof Error?err.message:"Unable to connect");
-        setConnected(false);
-        timeout=setTimeout(run,Math.min(12000,1000*Math.pow(2,Math.min(retry++,4))));
-      }
-    };
-    void run();
-    return()=>{
-      cancelled=true;
-      if(timeout)clearTimeout(timeout);
-      socket.current?.close();
-      socket.current=null;
-    };
-  },[session,sync]);
-
-  const createOrJoin=async (event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();setConnecting(true);setStatus("");
-    try {
-      const response=await request<Session>(
-        mode==="create"?"/rooms":"/rooms/join",undefined,
-        mode==="create"?{displayName,teamName}:{roomCode:joinCode.trim().toUpperCase(),displayName,teamName}
-      );
-      sessionStorage.setItem(STORAGE_KEY,JSON.stringify(response));
-      setSnapshot(null);
-      setSession(response);
-    } catch(err) {
-      setStatus(err instanceof Error?err.message:"Unable to create or join a room");
-    } finally {setConnecting(false);}
-  };
-  const mutate=async(path:string,body:Record<string,number|string>={})=>{
-    if(!session||busy)return;
-    setBusy(true);setStatus("");
-    try {
-      await request("/rooms/"+session.roomCode+"/"+path,session.token,body);
-      await sync(session);
-    }catch(err){setStatus(err instanceof Error?err.message:"Action rejected");}
-    finally{setBusy(false);}
-  };
-  const recommend=async()=>{
-    if(!session || strategyBusy)return;
-    setStrategyBusy(true);setStatus("");
-    try {
-      setStrategy(await request<Recommendation>("/rooms/"+session.roomCode+"/recommendations",session.token));
-    } catch(err){setStatus(err instanceof Error?err.message:"Optimization failed");}
-    finally{setStrategyBusy(false);}
-  };
-  const logout=()=>{
-    sessionStorage.removeItem(STORAGE_KEY);socket.current?.close();
-    setSession(null);setSnapshot(null);setConnected(false);setStatus("");setStrategy(null);
-  };
-  const current=snapshot?.players.find(p=>p.id===snapshot.activePlayerId);
-  const leader=snapshot?.teams.find(t=>t.id===snapshot.leaderTeamId);
-  const myTeam=snapshot?.teams.find(t=>t.id===snapshot.me?.teamId);
-  const isHost=Boolean(snapshot?.me?.isHost);
-  const nextBid=snapshot?.leadingBid? snapshot.leadingBid+10 : (current?.basePrice??0);
-  const canBid=Boolean(current && myTeam && myTeam.budget>=nextBid &&
-    myTeam.id!==snapshot?.leaderTeamId && myTeam.playerIds.length<11);
-  const visible=useMemo(()=>snapshot?.players.filter(p=>filter==="all"||p.role===filter)??[],
-    [snapshot?.players,filter]);
-  const sold=snapshot?.players.filter(p=>p.sold).length??0;
-  const nameForTeam=(id:string)=>snapshot?.teams.find(x=>x.id===id)?.name??"Unassigned";
-  const nameForPlayer=(id:string)=>snapshot?.players.find(x=>x.id===id)?.name??"";
-  const noteForEvent=(e:AuctionEvent)=>{
-    if(e.kind==="team_joined")return nameForTeam(e.teamId)+" joined the room";
-    if(e.kind==="nominated")return nameForPlayer(e.playerId)+" nominated";
-    if(e.kind==="bid_accepted")return nameForTeam(e.teamId)+" bid "+fmt(e.amount)+" credits";
-    if(e.kind==="sold")return nameForPlayer(e.playerId)+" sold to "+nameForTeam(e.teamId);
-    if(e.kind==="unsold")return nameForPlayer(e.playerId)+" went unsold";
-    return "Auction completed";
-  };
-  if(!ready)return <div className="loading-screen">Loading AuctionMesh…</div>;
-  if(!session)return <div className="entry-page">
-    <header className="entry-nav"><a href="/" className="brand"><span className="brand-symbol"><Layers3 size={22}/></span>Auction<span>Mesh</span></a>
-      <a href="https://github.com/pb1803/auction-mesh" target="_blank" rel="noreferrer" className="entry-repo"><Github size={17}/> Source code</a>
-    </header>
-    <div className="entry-layout">
-      <section className="entry-intro">
-        <div className="eyebrow"><span className="green-dot"/> THE REAL-TIME DRAFTING ENGINE</div>
-        <h1>Build a team.<br/><em>Own the auction.</em></h1>
-        <p>A real-time multiplayer auction built on server-authoritative C++, durable PostgreSQL transactions and live WebSocket updates.</p>
-        <div className="entry-benefits">
-          <div><ShieldCheck size={20}/><span><strong>Fair by design</strong>Every bid is verified on the server.</span></div>
-          <div><Radio size={20}/><span><strong>Live everywhere</strong>Everyone sees the same auction state.</span></div>
-          <div><Database size={20}/><span><strong>State that survives</strong>Persistent PostgreSQL-backed rooms.</span></div>
-        </div>
-      </section>
-      <section className="entry-card">
-        <div className="entry-card-title"><div className="entry-icon"><Gavel size={22}/></div><h2>Enter the arena</h2><p>Create a room or join an existing auction.</p></div>
-        <div className="mode-switch" role="group" aria-label="Choose room action">
-          <button type="button" className={mode==="create"?"selected":""} onClick={()=>{setMode("create");setStatus("");}}>Create room</button>
-          <button type="button" className={mode==="join"?"selected":""} onClick={()=>{setMode("join");setStatus("");}}>Join room</button>
-        </div>
-        <form onSubmit={e=>void createOrJoin(e)} className="entry-form">
-          {mode==="join"&&<label>Room code<input required maxLength={8} value={joinCode} onChange={e=>setJoinCode(e.target.value.toUpperCase())} placeholder="8-character code" autoComplete="off"/></label>}
-          <label>Your name<input required minLength={2} maxLength={70} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="e.g. Alex Morgan"/></label>
-          <label>Franchise name<input required minLength={2} maxLength={70} value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="e.g. Mumbai Falcons"/></label>
-          {status&&<p className="form-error" role="alert">{status}</p>}
-          <button className="primary-btn" disabled={connecting} type="submit">{connecting?"Connecting…":mode==="create"?"Create auction room":"Join auction"} <ArrowRight size={17}/></button>
-        </form>
-        <div className="entry-foot"><LockKeyhole size={15}/> Your private session stays in this browser tab.</div>
-      </section>
+ return <DashboardShell
+  session={session} snapshot={snapshot} view={view} setView={navigate} connection={connection}
+  onInvite={openInvite} onRefresh={()=>void refresh().then(()=>toast.success("Room state synchronized")).catch(e=>toast.error(e instanceof Error?e.message:"Could not refresh room"))} onLeave={leave}
+ >
+  <div className="mx-auto max-w-[1600px] space-y-6 px-4 pb-28 pt-7 sm:px-7 sm:pt-9 lg:px-10 lg:pb-10">
+   <div className="flex flex-wrap items-center justify-between gap-4">
+    <div>
+     <div className="mb-3 flex flex-wrap items-center gap-2">
+      <Badge className="border-0 bg-[#f0edff] text-[#5d4fd1] dark:bg-indigo-500/15 dark:text-indigo-200"><span className="size-1.5 rounded-full bg-[#7262ef]"/> LIVE LEAGUE STUDIO</Badge>
+      <Badge variant="outline">{isHost?"HOST ACCESS":"FRANCHISE ACCESS"}</Badge>
+     </div>
+     <h1 className="font-display text-[clamp(26px,3vw,39px)] font-extrabold tracking-[-.065em]">
+      {view==="overview"?"The auction is on.":view==="players"?"Find the next star.":view==="franchises"?"Every team. One arena.":"Draft by the numbers."}
+      <span className="text-[#7666f0]"> ✦</span>
+     </h1>
+     <p className="mt-2 text-sm leading-6 text-muted-foreground">
+      {view==="overview"?"Your live control center for every bid, pick and strategic decision.":view==="players"?"Scout available talent and compare price, performance and role fit.":view==="franchises"?"Compare rosters, squad quality and credit utilization across your league.":"Understand your league's spending, roster composition and auction dynamics."}
+     </p>
     </div>
-    <footer className="entry-footer">AUCTIONMESH / REAL-TIME SYSTEMS ENGINEERING</footer>
-  </div>;
+    <div className="hidden shrink-0 items-center gap-2 sm:flex">
+     <div className="flex flex-col rounded-xl border border-border bg-card px-4 py-2.5"><span className="label-kicker">AUCTION STATUS</span><b className="mt-0.5 text-xs capitalize">{snapshot.phase}</b></div>
+     <Button variant="outline" onClick={openInvite}><Users size={16}/> Invite players</Button>
+    </div>
+   </div>
 
-  return <div className="app">
-    <aside className="sidebar">
-      <a href="/" className="logo brand"><span className="brand-symbol"><Layers3 size={22}/></span>Auction<span>Mesh</span></a>
-      <div className="sidebar-label">WORKSPACE</div>
-      <nav className="sidebar-nav" aria-label="Dashboard">
-        <a className="nav-item active" href="#overview"><Activity size={18}/> Overview</a>
-        <a className="nav-item" href="#arena"><Gavel size={18}/> Live bidding</a>
-        <a className="nav-item" href="#franchises"><Users size={18}/> Franchises</a>
-        <a className="nav-item" href="#catalog"><Database size={18}/> Player pool</a>
-      </nav>
-      <div className="sidebar-label nav-label-2">ENGINEERING</div>
-      <div className="nav-item muted"><ShieldCheck size={18}/> Verified bidding</div>
-      <div className="nav-item muted"><Radio size={18}/> Event synchronization</div>
-      <div className="sidebar-bottom"><div className="side-status"><span className={connected?"green-dot":"amber-dot"}/><div><strong>{connected?"Connected":"Reconnecting"}</strong><small>PostgreSQL-powered room</small></div></div><button className="exit-link" onClick={logout}><LogOut size={17}/> Leave on this device</button></div>
-    </aside>
-    <main className="workspace" id="overview">
-      <header className="topbar"><div className="breadcrumb">Workspace <ChevronRight size={13}/> <strong>{session.roomCode}</strong></div><div className="top-actions"><span className="dev-chip">{isHost?"ROOM HOST":"FRANCHISE OWNER"}</span><button title="Refresh" aria-label="Refresh" className="icon-btn" onClick={()=>void sync(session).catch(err=>setStatus(String(err)))}><RefreshCw size={17}/></button><div className="profile">{initials(snapshot?.me?.displayName??"AM")}</div></div></header>
-      <div className="dashboard">
-        <div className="heading-row"><div><div className="eyebrow"><span className="green-dot"/> LIVE AUCTION PLATFORM</div><h1>Auction Command Center<span>.</span></h1><p>Every franchise. Every bid. One consistent state.</p></div>
-          <button className="room-code" title="Copy invite code" onClick={()=>void navigator.clipboard.writeText(session.roomCode)}><div><small>INVITE CODE</small><strong>{session.roomCode}</strong></div><Copy size={17}/></button></div>
-        {status&&<div className="notice error" role="alert">{status}</div>}
-        <div className="notice"><Sparkles size={17}/><span>{snapshot?.phase==="complete"?"Auction completed":snapshot?.phase==="lobby"?"Share your code and invite franchises.":"Auction in progress — bids are server verified."}</span><span className="connection-indicator">{connected?<><Wifi size={15}/> LIVE</>:<><WifiOff size={15}/> SYNCING</>}</span></div>
-        <div className="metrics">
-          <Meta label="PARTICIPATING TEAMS" value={snapshot?.teams.length??"—"}/>
-          <Meta label="PLAYER POOL" value={snapshot?.players.length??"—"}/>
-          <Meta label="PLAYERS SOLD" value={sold}/>
-          <Meta label="ROOM VERSION" value={snapshot?.version??"—"}/>
-        </div>
-        <div className="primary-grid">
-          <section className="panel auction-panel" id="arena">
-            <div className="panel-title"><div><span className="overline">AUCTION ROOM</span><h2>On the auction block</h2></div><span className="phase-pill"><span className="green-dot"/>{snapshot?.phase??"Loading"}</span></div>
-            {current?<div className="player-spotlight"><div className="player-initial">{initials(current.name)}</div><div><span className="role-pill">{labelRole(current.role)}</span><h3>{current.name}</h3><p>Base price · {fmt(current.basePrice)} credits</p></div></div>
-            :<div className="empty-spotlight"><div className="empty-circle"><Gavel size={28}/></div><h3>{snapshot?.phase==="complete"?"Auction complete":snapshot?.phase==="lobby"?"Ready to start":"Next nomination"}</h3><p>{snapshot?.phase==="complete"?"Final squad results are listed below.":isHost?"Pick an available player below to start a lot.":"The host nominates each player. Invite other franchises to participate."}</p></div>}
-            <div className="bid-area"><div className="current-bid"><small>CURRENT HIGHEST BID</small><strong><CircleDollarSign size={29}/>{fmt(snapshot?.leadingBid??0)}</strong><span>{leader?leader.name+" is leading":"No active bid"}</span></div><div className="bid-action"><label>YOUR FRANCHISE</label><div className="franchise-identity">{myTeam?.name??"Loading…"}</div><button className="primary-btn" disabled={!canBid||busy} onClick={()=>void mutate("bid",{amount:nextBid})}>Bid {fmt(nextBid)} credits <ArrowRight size={16}/></button></div></div>
-            <div className="panel-footer"><span><ShieldCheck size={15}/> Atomic server-side settlement</span>{isHost&&current&&<button className="text-button" disabled={busy} onClick={()=>void mutate("close")}>Close lot <ArrowRight size={15}/></button>}{isHost&&!current&&snapshot?.phase!=="complete"&&snapshot?.phase!=="lobby"&&<button className="text-button" disabled={busy} onClick={()=>void mutate("finish")}>Finish auction <ArrowRight size={15}/></button>}</div>
-          </section>
-          <section className="panel" id="franchises"><div className="panel-title"><div><span className="overline">TEAM OVERVIEW</span><h2>Franchise standings</h2></div><span className="subtle-text">{snapshot?.teams.length??0} TEAMS</span></div>
-            <div className="team-list">{snapshot?.teams.map((team,i)=><div className="team-row" key={team.id}><div className={"team-emblem emblem-"+i%4}>{initials(team.name)}</div><div className="team-info"><strong>{team.name} {team.id===snapshot.me?.teamId&&<span className="you-chip">YOU</span>}</strong><small>{team.playerIds.length}/11 players</small></div><div className="team-money"><strong>{fmt(team.budget)}</strong><small>credits left</small></div></div>)}</div>
-            <div className="panel-footer"><span><Trophy size={15}/> Drafting excellence</span><span className="subtle-text">MAX 8 TEAMS</span></div></section>
-        </div>
-        <div className="secondary-grid">
-          <section className="panel" id="catalog"><div className="panel-title"><div><span className="overline">PLAYER INTELLIGENCE</span><h2>Player catalog & activity</h2></div><div className="segment"><button className={tab==="catalog"?"active":""} onClick={()=>setTab("catalog")}>Players</button><button className={tab==="activity"?"active":""} onClick={()=>setTab("activity")}>Activity</button></div></div>
-            {tab==="catalog"?<><div className="filters">{(["all","batter","bowler","all_rounder","wicketkeeper"] as const).map(r=><button key={r} className={filter===r?"selected":""} onClick={()=>setFilter(r)}>{r==="all"?"All players":roles[r]}</button>)}</div><div className="player-list"><div className="player-row player-list-head"><span>PLAYER</span><span>ROLE</span><span>BASE</span><span>STATUS</span><span/></div>
-              {visible.map(p=><div className="player-row" key={p.id}><div className="player-name"><span className="small-avatar">{initials(p.name)}</span><strong>{p.name}</strong></div><span className="role-text">{labelRole(p.role)}</span><strong className="price-text">{fmt(p.basePrice)}</strong><span className={p.auctioned?"player-status unavailable":"player-status"}>{p.sold?"SOLD":p.auctioned?"UNSOLD":"AVAILABLE"}</span><button className="nominate-btn" aria-label={"Nominate "+p.name} title={isHost?"Nominate":"Host controls nominations"} disabled={!isHost||p.auctioned||Boolean(current)||busy||snapshot?.phase==="complete"||(snapshot?.teams.length??0)<2} onClick={()=>void mutate("nominate",{playerId:p.id})}><ArrowRight size={16}/></button></div>)}</div></>
-            :<div className="event-list">{[...(snapshot?.events??[])].reverse().map(e=><div className="event-row" key={e.sequence}><span className="sequence">#{e.sequence}</span><span>{noteForEvent(e)}</span><small>{e.kind.replaceAll("_"," ")}</small></div>)}{!snapshot?.events.length&&<p className="empty-caption">No events recorded yet.</p>}</div>}
-          </section>
-          <section className="panel insights-panel"><div className="insights-icon"><BadgeCheck size={25}/></div><span className="overline">BUILT FOR CORRECTNESS</span><h2>Concurrency without compromise.</h2><p>Bids are serialized in PostgreSQL transactions. A client never chooses its own team identity or declares a winner.</p><button className="strategy-button" onClick={()=>void recommend()} disabled={strategyBusy}>
-          {strategyBusy?"Optimizing squad…":"Run C++ squad optimizer"} <ArrowRight size={16}/>
-        </button>
-        {strategy&&<div className="strategy-results">
-          <strong>{strategy.feasible?"Optimized squad available":"No feasible squad"}</strong>
-          <span>{strategy.feasible?fmt(strategy.totalCost)+" credits · "+strategy.totalScore+" performance points":"Budget or player roles cannot satisfy every constraint."}</span>
-          {strategy.selected.slice(0,5).map(item=><div className="strategy-row" key={item.id}><span>{item.name}</span><b>{item.score} pts</b></div>)}
-          {strategy.selected.length>5&&<small>+{strategy.selected.length-5} more selections</small>}
-          <small>{fmt(strategy.nodesExplored)} search nodes explored</small>
-        </div>}
-        <div className="checklist"><span><Check size={16}/> Transactional room locks</span><span><Check size={16}/> Hashed room memberships</span><span><Check size={16}/> Ephemeral WebSocket tickets</span><span><Check size={16}/> Deterministic event sequence</span></div><a href="https://github.com/pb1803/auction-mesh" target="_blank" rel="noreferrer">Explore source code <ArrowRight size={16}/></a></section>
-        </div>
-        <footer><span>AUCTIONMESH · SOFTWARE ENGINEERING PORTFOLIO</span><span><Activity size={14}/> C++20 + PostgreSQL + WebSockets</span></footer>
-      </div>
-    </main>
-  </div>;
+   {connection!=="connected"&&<div role="status" className="flex items-center gap-3 rounded-xl border border-orange-200 bg-[#fff8f2] px-4 py-3 text-xs font-semibold text-[#9f572e] dark:border-orange-500/20 dark:bg-orange-500/10 dark:text-orange-200">
+    <LoaderCircle size={16} className="animate-spin"/> Reconnecting to the auction server. We will recover the latest room state automatically.
+   </div>}
+   {error&&<div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200"><p>{error}</p><Button variant="outline" size="xs" onClick={()=>void refresh().catch(()=>{})}>Try again</Button></div>}
+
+   {view==="overview"&&<>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+     <DashboardMetric label="MY CREDITS" value={credits(myTeam?.budget??0)} caption={credits(spend)+" used out of 1,000"} icon={<Wallet size={19}/>} color="violet" />
+     <DashboardMetric label="SQUAD BUILT" value={playersWon+" / 11"} caption="Players acquired" icon={<Users size={19}/>} color="blue" />
+     <DashboardMetric label="LIVE FRANCHISES" value={String(snapshot.teams.length).padStart(2,"0")} caption="Out of 8 possible teams" icon={<Trophy size={19}/>} color="orange" />
+     <DashboardMetric label="BIDS RECORDED" value={String(totalBid).padStart(2,"0")} caption={"Event version "+snapshot.version} icon={<Activity size={19}/>} color="violet" />
+    </div>
+
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,.8fr)]">
+     <AuctionStage snapshot={snapshot} myTeam={myTeam} isHost={isHost} busy={busy}
+      onBid={amount=>act("bid",{amount})} onClose={()=>act("close")} onFinish={()=>act("finish")} onBrowse={()=>navigate("players")} onInvite={openInvite}/>
+     <FranchiseStandings snapshot={snapshot} me={myTeam?.id} onViewAll={()=>navigate("franchises")}/>
+    </div>
+
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,.8fr)_minmax(0,1.65fr)]">
+     <StrategyPanel strategy={strategy} loading={strategyBusy} onOptimize={optimize}/>
+     <TopPicks snapshot={snapshot} isHost={isHost} busy={busy}
+      onBrowse={()=>navigate("players")} onNominate={id=>act("nominate",{playerId:id})}/>
+    </div>
+
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+     <ActivityFeed snapshot={snapshot} compact/>
+     <RoomSummary snapshot={snapshot} myTeam={myTeam} onInvite={openInvite} onNavigate={()=>navigate("analytics")}/>
+    </div>
+   </>}
+
+   {view==="players"&&<PlayerMarket snapshot={snapshot} isHost={isHost} busy={busy} onNominate={id=>act("nominate",{playerId:id})}/>}
+
+   {view==="franchises"&&<>
+    <div className="grid gap-3 sm:grid-cols-3">
+     <DashboardMetric label="TOTAL FRANCHISES" value={String(snapshot.teams.length)} caption="In this private league" icon={<Users size={18}/>} color="violet"/>
+     <DashboardMetric label="PLAYERS SOLD" value={String(snapshot.players.filter(p=>p.sold).length)} caption={settled+" auctioned lots"} icon={<Trophy size={18}/>} color="orange"/>
+     <DashboardMetric label="TOTAL CREDITS IN PLAY" value={credits(snapshot.teams.reduce((sum,t)=>sum+t.budget,0))} caption="Available across all franchises" icon={<Wallet size={18}/>} color="blue"/>
+    </div>
+    <FranchiseGrid snapshot={snapshot} me={myTeam?.id}/>
+   </>}
+
+   {view==="analytics"&&<>
+    <Analytics snapshot={snapshot}/>
+    <ActivityFeed snapshot={snapshot}/>
+    <StrategyPanel strategy={strategy} loading={strategyBusy} onOptimize={optimize}/>
+   </>}
+  </div>
+  <ShareDialog open={inviteOpen} onOpenChange={setInviteOpen} roomCode={session.roomCode}/>
+ </DashboardShell>;
+}
+
+function DashboardMetric({label,value,caption,icon,color}:{label:string;value:string;caption:string;icon:React.ReactNode;color:"violet"|"orange"|"blue"}){
+ const tone={violet:"bg-[#f0edff] text-[#6353e0] dark:bg-indigo-500/15 dark:text-indigo-200",
+ orange:"bg-[#fff0e8] text-[#dd754d] dark:bg-orange-500/15",
+ blue:"bg-[#e9f1ff] text-[#587dd5] dark:bg-blue-500/15"}[color];
+ return <Card className="flex min-h-[149px] flex-col justify-between p-5">
+  <div className="flex items-center justify-between"><span className="label-kicker">{label}</span><span className={"grid size-9 place-items-center rounded-xl "+tone}>{icon}</span></div>
+  <div className="mt-4"><strong className="font-display text-[28px] font-extrabold leading-none tracking-[-.06em] sm:text-[32px]">{value}</strong><p className="mt-2 text-[11px] font-medium text-muted-foreground">{caption}</p></div>
+ </Card>;
+}
+function TopPicks({snapshot,isHost,busy,onBrowse,onNominate}:{snapshot:Snapshot;isHost:boolean;busy:boolean;onBrowse:()=>void;onNominate:(id:string)=>Promise<boolean>}){
+ const top=snapshot.players.filter(p=>!p.auctioned).sort((a,b)=>b.performanceScore-a.performanceScore).slice(0,4);
+ return <Card className="min-w-0 overflow-hidden">
+  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-5 sm:px-6">
+   <div><p className="label-kicker">SCOUTING SHORTLIST</p><h2 className="mt-2 font-display text-lg font-extrabold tracking-[-.045em]">Top available talent</h2></div>
+   <Button variant="outline" size="sm" onClick={onBrowse}>Open market <ArrowRight size={15}/></Button>
+  </div>
+  <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
+   {top.length?top.map((player,i)=><div key={player.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3.5 transition-shadow hover:shadow-md">
+    <div className={"grid size-11 shrink-0 place-items-center rounded-xl font-display text-xs font-extrabold "+(i%2===0?"bg-[#e9e6ff] text-[#6455d7] dark:bg-indigo-500/15":"bg-[#fff1e8] text-[#c16d49] dark:bg-orange-500/15")}>{initials(player.name)}</div>
+    <div className="min-w-0 flex-1"><p className="truncate text-xs font-extrabold">{player.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{ROLE_LABEL[player.role]} · {credits(player.basePrice)} credits</p></div>
+    <div className="flex flex-col items-end gap-1"><strong className="font-display text-sm text-[#6a57e8]">{player.performanceScore}</strong><span className="text-[9px] text-muted-foreground">RATING</span></div>
+   </div>):<p className="col-span-2 py-10 text-center text-sm text-muted-foreground">All available athletes have been auctioned.</p>}
+  </div>
+  <div className="flex items-center justify-between border-t border-border px-6 py-3.5 text-[11px] text-muted-foreground">
+   <span>{snapshot.players.filter(p=>!p.auctioned).length} candidates remaining</span><span className="flex items-center gap-1"><Sparkles size={13}/> Simulated performance scores</span>
+  </div>
+ </Card>;
+}
+function RoomSummary({snapshot,myTeam,onInvite,onNavigate}:{snapshot:Snapshot;myTeam?:Team;onInvite:()=>void;onNavigate:()=>void}){
+ const complete=snapshot.players.filter(p=>p.auctioned).length;
+ const percent=snapshot.players.length?Math.round(complete/snapshot.players.length*100):0;
+ return <Card className="min-w-0 p-6">
+  <div className="flex items-start justify-between"><div><p className="label-kicker">YOUR LEAGUE PULSE</p><h2 className="mt-2 font-display text-lg font-extrabold tracking-[-.045em]">Auction progress</h2></div><Badge variant="outline">{snapshot.phase.toUpperCase()}</Badge></div>
+  <div className="my-6 flex items-end justify-between"><strong className="font-display text-[48px] font-extrabold leading-none tracking-[-.08em]">{percent}<span className="text-2xl">%</span></strong><p className="text-right text-xs leading-5 text-muted-foreground">{complete} of {snapshot.players.length} lots<br/>have been processed</p></div>
+  <Progress value={percent} className="h-3" indicatorClassName="bg-gradient-to-r from-[#6957eb] to-[#ff9775]"/>
+  <div className="mt-7 grid grid-cols-2 gap-3">
+   <div className="rounded-xl bg-muted p-4"><p className="label-kicker">YOUR ROSTER</p><p className="mt-2 font-display text-xl font-extrabold">{myTeam?.playerIds.length??0}<span className="text-sm text-muted-foreground"> / 11</span></p></div>
+   <div className="rounded-xl bg-muted p-4"><p className="label-kicker">LEAGUE ACTIVITY</p><p className="mt-2 font-display text-xl font-extrabold">{snapshot.version}<span className="ml-1 text-xs text-muted-foreground">events</span></p></div>
+  </div>
+  <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={onInvite}><Users size={15}/> Invite franchise</Button><Button variant="ghost" size="sm" onClick={onNavigate}>See analytics <ArrowUpRight size={15}/></Button></div>
+ </Card>;
+}
+function StartupScreen({isReconnecting=false,onLeave}:{isReconnecting?:boolean;onLeave?:()=>void}){
+ return <div className="grid min-h-screen place-items-center bg-background p-6 text-center">
+  <div className="w-full max-w-[390px]">
+   <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-primary text-white shadow-xl"><Layers3 size={26}/></div>
+   <h1 className="font-display text-2xl font-extrabold tracking-[-.05em]">{isReconnecting?"Rejoining your auction":"Starting AuctionMesh"}</h1>
+   <p className="mt-3 text-sm leading-6 text-muted-foreground">{isReconnecting?"Recovering your private room and the latest stored auction state.":"Preparing your real-time auction studio."}</p>
+   <div className="mx-auto mt-7 max-w-xs space-y-3"><Skeleton className="h-4 w-full"/><Skeleton className="h-4 w-4/5"/><Skeleton className="h-4 w-3/5"/></div>
+   {isReconnecting&&onLeave&&<Button variant="outline" className="mt-8" onClick={onLeave}>Leave room and return to start</Button>}
+  </div>
+ </div>;
 }
