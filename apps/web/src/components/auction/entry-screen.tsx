@@ -26,7 +26,7 @@ export function EntryScreen({busy,error,onEnter}:Props){
   void onEnter({mode,displayName,teamName,roomCode});
  };
 
- return <div className="min-h-screen overflow-hidden bg-background text-foreground">
+ return <div className="min-h-screen overflow-x-clip bg-background text-foreground">
   <div className="pointer-events-none absolute -top-44 -right-36 size-[540px] rounded-full bg-indigo-300/15 blur-[110px] dark:bg-indigo-400/10"/>
   <header className="relative z-10 mx-auto flex max-w-[1360px] items-center justify-between px-5 py-6 sm:px-10 lg:px-14">
    <Wordmark/>

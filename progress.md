@@ -12,6 +12,7 @@
 - [x] Vercel /api/health and /api/ready both returned HTTP 200, including Neon connection.
 - [x] Hosted production smoke successfully created room, joined guest, received WSS snapshots, placed bid, closed sale and retrieved optimizer.
 - [x] Responsive v2 frontend: Tailwind v4, Radix components, Sonner, Recharts and branded light/indigo/orange theme.
+- [x] Live/final roster strength ranking, best-value acquisition, results sharing and CSV export.
 - [x] Frontend TypeScript and Next.js production build passed.
 - [x] Docker, engine, frontend, integration full CI green in run 50073003086.
 

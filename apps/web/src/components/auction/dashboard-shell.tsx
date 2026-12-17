@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { Activity,BarChart3,ChevronDown,ChevronRight,Command,Copy,ExternalLink,Gavel,LayoutDashboard,LogOut,Menu,Radio,RefreshCw,Share2,ShieldCheck,Trophy,Users,Wallet,Wifi,WifiOff } from "lucide-react";
+import { Activity,BarChart3,ChevronDown,ChevronRight,Command,Copy,ExternalLink,Gavel,LayoutDashboard,LogOut,Medal,Menu,Radio,RefreshCw,Share2,ShieldCheck,Trophy,Users,Wallet,Wifi,WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Wordmark,ThemeToggle } from "@/components/auction/wordmark";
@@ -11,7 +11,8 @@ const NAV_ITEMS:{key:View;label:string;icon:typeof LayoutDashboard}[]=[
  {key:"overview",label:"Overview",icon:LayoutDashboard},
  {key:"players",label:"Player market",icon:Users},
  {key:"franchises",label:"Franchises",icon:Trophy},
- {key:"analytics",label:"Analytics",icon:BarChart3}
+ {key:"analytics",label:"Analytics",icon:BarChart3},
+ {key:"results",label:"Results",icon:Medal}
 ];
 type Props={
  children:ReactNode;session:RoomSession;snapshot:Snapshot;view:View;setView:(view:View)=>void;
@@ -83,13 +84,13 @@ export function DashboardShell({children,session,snapshot,view,setView,connectio
    </footer>
   </div>
 
-  <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-10px_30px_rgba(27,28,55,.05)] backdrop-blur-xl lg:hidden">
+  <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-10px_30px_rgba(27,28,55,.05)] backdrop-blur-xl lg:hidden">
    {NAV_ITEMS.map(item=>{
     const Icon=item.icon;
     return <button key={item.key} onClick={()=>{setView(item.key);window.scrollTo({top:0,behavior:"smooth"});}}
      aria-current={view===item.key?"page":undefined}
      className={"flex min-h-[59px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-bold "+(view===item.key?"bg-[#eeeaff] text-[#6050d9] dark:bg-indigo-500/15":"text-muted-foreground")}>
-     <Icon size={19}/><span>{item.key==="franchises"?"Teams":item.key==="overview"?"Overview":item.key==="players"?"Players":"Analytics"}</span>
+     <Icon size={19}/><span>{item.key==="franchises"?"Teams":item.key==="overview"?"Overview":item.key==="players"?"Players":item.key==="results"?"Results":"Analytics"}</span>
     </button>;
    })}
   </nav>

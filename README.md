@@ -30,6 +30,7 @@ The game uses **fictional athletes and virtual credits**. No payments or real-mo
 - Record winning bids, player sales and budget settlement atomically in PostgreSQL transactions.
 - Recover state after reconnect and API restart, retaining event version history.
 - Compare team budgets, rosters and live auction spend.
+- Inspect provisional/final rankings and notable acquisitions; export standings to CSV.
 - Use exact C++ branch-and-bound optimizer to select a role-constrained squad within available credits.
 - Switch between desktop/mobile dashboards and optional dark mode.
 - Production HTTPS and WSS flow is covered by a public smoke test.

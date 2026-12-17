@@ -22,7 +22,7 @@ export type OptimizerResult={
  totalCost:number;totalScore:number;nodesExplored:number;
  selected:{id:string;name:string;role:Role;score:number;price:number}[];
 };
-export type View="overview"|"players"|"franchises"|"analytics";
+export type View="overview"|"players"|"franchises"|"analytics"|"results";
 export const ROLE_LABEL:Record<Role,string>={
  batter:"Batter",bowler:"Bowler",all_rounder:"All-rounder",wicketkeeper:"Wicketkeeper"
 };

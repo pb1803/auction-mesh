@@ -44,7 +44,19 @@ try{
  await guest.getByRole("heading",{name:/the draft is yours/i}).waitFor({timeout:35000});
  await guest.getByPlaceholder("What should we call you?").fill("Browser QA Guest");
  await guest.getByPlaceholder("e.g. Mumbai Meteors").fill("Browser QA Meteors");
- await guest.getByRole("button",{name:/Join this auction/i}).click();
+ await guest.screenshot({path:OUT+"/entry-mobile.png",fullPage:true});
+ const joinButton=guest.getByRole("button",{name:/Join this auction/i});
+ await joinButton.scrollIntoViewIfNeeded();
+ console.log("Mobile join button geometry",JSON.stringify(await guest.evaluate(()=>{
+   const button=document.querySelector('button[type="submit"]');
+   if(!button)return null;
+   const rect=button.getBoundingClientRect();
+   const point=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+   return {top:rect.top,left:rect.left,width:rect.width,height:rect.height,
+    innerHeight:innerHeight,scrollY:scrollY,
+    elementAtCenter:point?.tagName,centerClass:point?.className?.toString().slice(0,80)};
+ })));
+ await joinButton.click();
  await guest.getByRole("heading",{name:/the auction is on/i}).waitFor({timeout:90000});
  await guest.screenshot({path:OUT+"/overview-mobile.png",fullPage:true});
  await host.getByRole("button",{name:"Refresh auction"}).click();
@@ -68,6 +80,9 @@ try{
  await host.getByRole("button",{name:"Analytics"}).click();
  await host.getByRole("heading",{name:/draft by the numbers/i}).waitFor({timeout:15000});
  await host.screenshot({path:OUT+"/analytics-desktop.png",fullPage:true});
+ await host.getByRole("button",{name:"Results"}).click();
+ await host.getByRole("heading",{name:/every bid has a story/i}).waitFor({timeout:15000});
+ await host.screenshot({path:OUT+"/results-desktop.png",fullPage:true});
  await host.getByRole("button",{name:"Toggle dark mode"}).click();
  await host.waitForFunction(()=>document.documentElement.classList.contains("dark"),{timeout:10000});
  await host.screenshot({path:OUT+"/dark-mode.png",fullPage:true});

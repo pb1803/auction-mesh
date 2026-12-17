@@ -9,6 +9,7 @@ import { DashboardShell } from "@/components/auction/dashboard-shell";
 import { EntryScreen } from "@/components/auction/entry-screen";
 import { FranchiseGrid,FranchiseStandings } from "@/components/auction/franchise";
 import { PlayerMarket } from "@/components/auction/player-market";
+import { ResultsBoard } from "@/components/auction/results";
 import { ShareDialog } from "@/components/auction/share-dialog";
 import { StrategyPanel } from "@/components/auction/strategy-panel";
 import { Badge } from "@/components/ui/badge";
@@ -51,11 +52,11 @@ export default function Home(){
       <Badge variant="outline">{isHost?"HOST ACCESS":"FRANCHISE ACCESS"}</Badge>
      </div>
      <h1 className="font-display text-[clamp(26px,3vw,39px)] font-extrabold tracking-[-.065em]">
-      {view==="overview"?"The auction is on.":view==="players"?"Find the next star.":view==="franchises"?"Every team. One arena.":"Draft by the numbers."}
+      {view==="overview"?"The auction is on.":view==="players"?"Find the next star.":view==="franchises"?"Every team. One arena.":view==="results"?"Every bid has a story.":"Draft by the numbers."}
       <span className="text-[#7666f0]"> ✦</span>
      </h1>
      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-      {view==="overview"?"Your live control center for every bid, pick and strategic decision.":view==="players"?"Scout available talent and compare price, performance and role fit.":view==="franchises"?"Compare rosters, squad quality and credit utilization across your league.":"Understand your league's spending, roster composition and auction dynamics."}
+      {view==="overview"?"Your live control center for every bid, pick and strategic decision.":view==="players"?"Scout available talent and compare price, performance and role fit.":view==="franchises"?"Compare rosters, squad quality and credit utilization across your league.":view==="results"?"Explore provisional leaders, final standings and exportable league results.":"Understand your league's spending, roster composition and auction dynamics."}
      </p>
     </div>
     <div className="hidden shrink-0 items-center gap-2 sm:flex">
@@ -111,6 +112,7 @@ export default function Home(){
     <ActivityFeed snapshot={snapshot}/>
     <StrategyPanel strategy={strategy} loading={strategyBusy} onOptimize={optimize}/>
    </>}
+   {view==="results"&&<ResultsBoard snapshot={snapshot} myTeamId={myTeam?.id}/>}
   </div>
   <ShareDialog open={inviteOpen} onOpenChange={setInviteOpen} roomCode={session.roomCode}/>
  </DashboardShell>;

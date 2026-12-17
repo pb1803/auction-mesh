@@ -24,12 +24,12 @@ A polished, demonstrable private cricket-style multiplayer auction (no real mone
 - [x] M8 Docker Compose, production Docker build and smoke tests.
 - [x] M9 Vercel frontend and Render backend live, Neon readiness 200.
 - [x] M10 hosted HTTPS+WSS room, nomination, bidding, sale and optimizer smoke test.
-- [x] M11 frontend v2 redesign: light indigo/orange theme, reusable Radix components, mobile nav, player market, analytics, richer bidding.
+- [x] M11 frontend v2 redesign: light indigo/orange theme, reusable Radix components, mobile nav, player market, analytics, richer bidding and exportable results.
 
 ## Open milestones
 - [ ] M12 Visual QA, accessibility, mobile browser and offline/reconnect acceptance.
 - [ ] M13 Server-authoritative lot countdown and configurable auction/game settings.
-- [ ] M14 Host recovery, player import, roles/teams and complete results view.
+- [ ] M14 Host recovery, player import and configurable roles/teams.
 - [ ] M15 Concurrency load, security scanning, observability, recovery drills and benchmarks.
 - [ ] M16 Interview deliverables: architecture, performance charts, demo script, portfolio write-up.
 

@@ -41,6 +41,7 @@
 - [x] Add sortable/searchable player catalog with role filters and profile dialogs.
 - [x] Add franchise standings and rosters with spend/utilization indicators.
 - [x] Add Recharts budget and roster analytics.
+- [x] Add live/final results ranking, shareable summaries and CSV export.
 - [x] Add C++ optimizer strategy panel, room share modal and event activity feed.
 - [x] Add light theme by default and optional dark theme.
 - [x] Complete Next.js production build/typecheck.
@@ -58,7 +59,7 @@
 - [ ] Add persistent account/recovery flow for room hosts and invited participants.
 - [ ] Add host controls for pause/resume, auction reset/abort and audit-safe state changes.
 - [ ] Add richer franchise roster views and multi-team comparison.
-- [ ] Add final results view with rankings, best-value picks and shareable summary.
+- [x] Add final results view with rankings, best-value picks and shareable summary.
 - [ ] Add server-side pagination/limits for large event and player pools.
 - [ ] Improve empty/loading/error/reconnect interfaces using tested designs.
 - [ ] Update optimizer when constraints change; benchmark vs greedy alternatives.

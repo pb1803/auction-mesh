@@ -42,6 +42,7 @@ apps/web/src/
 │       ├── franchise.tsx
 │       ├── analytics.tsx
 │       ├── activity-feed.tsx
+│       ├── results.tsx
 │       ├── strategy-panel.tsx
 │       ├── share-dialog.tsx
 │       └── wordmark.tsx
@@ -58,7 +59,8 @@ apps/web/src/
 3. **Players:** catalog search/sort/role filters, profile dialog, host nomination.
 4. **Franchises:** current budget, utilization and acquired team rosters.
 5. **Analytics:** spend chart, roster composition, activity and optimization insights.
-6. **Responsive:** full desktop sidebar, stacked tablet grids, mobile bottom nav and touch-friendly CTA.
+6. **Results:** provisional/final team standings, notable bids, shared summary and CSV export.
+7. **Responsive:** full desktop sidebar, stacked tablet grids, mobile bottom nav and touch-friendly CTA.
 
 ## Interaction semantics
 - Only connected, authorized host can nominate/close/finish. Backend still owns final authority.
