@@ -132,19 +132,37 @@ def main():
             assert initial["type"] == "snapshot"
             assert initial["data"]["roomCode"] == code
 
+        all_tokens = [host_token, guest_token]
+        all_teams = [host["teamId"], guest["teamId"]]
+        for index in range(2, 8):
+            join_status, member = call("POST", "/api/rooms/join", {
+                "roomCode": code, "displayName": f"Member {index}",
+                "teamName": f"Franchise {index}"
+            })
+            assert_status((join_status, member), 200)
+            all_tokens.append(member["token"])
+            all_teams.append(member["teamId"])
+            for ws in (ws_host, ws_guest):
+                joined = ws.receive()
+                assert joined["type"] == "snapshot"
+                assert len(joined["data"]["teams"]) == index + 1
+        assert len(call("GET", route, token=host_token)[1]["teams"]) == 8
+        assert_status(call("POST", "/api/rooms/join", {
+            "roomCode": code, "displayName": "Ninth Person", "teamName": "Ninth Team"
+        }), 409)
         assert_status(call("POST", route + "/nominate",
                            {"playerId": first_player["id"]}, host_token), 200)
         for ws in (ws_host, ws_guest):
             assert ws.receive()["data"]["activePlayerId"] == first_player["id"]
-        # Two parallel requests with the same bid: exactly one can win.
+        # Eight parallel bids of the same amount: exactly one committed winner.
         def bid(token):
             return call("POST", route + "/bid", {"amount": 100, "teamId": "forged"}, token)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            futures = [pool.submit(bid, token) for token in (host_token, guest_token)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [pool.submit(bid, token) for token in all_tokens]
             results = [f.result() for f in futures]
-        assert sorted(r[0] for r in results) == [200, 409], results
+        assert sorted(r[0] for r in results) == [200]+[409]*7, results
         winning_index = next(i for i, r in enumerate(results) if r[0] == 200)
-        winning_team = [host["teamId"], guest["teamId"]][winning_index]
+        winning_team = all_teams[winning_index]
 
         # Each successful bid produces one ordered snapshot notification.
         for ws in (ws_host, ws_guest):
@@ -181,7 +199,9 @@ def main():
     seq = [e["sequence"] for e in events]
     assert seq == list(range(1, len(seq) + 1)), seq
     assert finished["version"] == len(seq)
-    print("Integration PASS: membership, host authorization, atomic bids, WS fanout, event replay, durable auction rows")
+    with open("/tmp/auctionmesh-restart.json", "w", encoding="utf-8") as recorded:
+        json.dump({"roomCode": code, "token": host_token, "version": finished["version"]}, recorded)
+    print("Integration PASS: 8 clients, host authorization, atomic bids, WS fanout, event replay and durable rows")
 
 if __name__ == "__main__":
     main()

@@ -71,6 +71,11 @@ jobs:
           echo $! > /tmp/auctionmesh-server.pid
           trap 'cat /tmp/auctionmesh-server.log; kill $(cat /tmp/auctionmesh-server.pid) 2>/dev/null || true' EXIT
           python3 tests/integration/test_rooms.py
+          kill "$(cat /tmp/auctionmesh-server.pid)"
+          sleep 1
+          ./build/auctionmesh_server >> /tmp/auctionmesh-server.log 2>&1 &
+          echo $! > /tmp/auctionmesh-server.pid
+          python3 tests/integration/check_restart.py
 
   docker:
     runs-on: ubuntu-24.04

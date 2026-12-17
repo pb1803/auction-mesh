@@ -1,26 +1,25 @@
-# AuctionMesh — implementation log
+# AuctionMesh — current verified progress
+Date: 2026-12-17
 
-## 2026-12-17: First implementation batch
-- [x] Initialized project repository and documentation.
-- [x] Built independent C++20 authoritative auction engine: immutable event sequencing, nomination, bidding, budget checks, roster capacity, sale settlement and finish.
-- [x] Built exact C++ branch-and-bound squad optimizer with budget/role constraints and dedicated tests.
-- [x] Built prototype Drogon REST API and WebSocket event broadcasting (localhost-only, **not secured for public deployment**).
-- [x] Created responsive Next.js dashboard with franchise overview, player catalog, real-time bidding controls, event log and API/WebSocket integration.
-- [x] Added GitHub Actions jobs for C++ engine tests, C++ API compile and Next.js typecheck/build.
-- [x] GitHub Actions all three jobs passed at https://github.com/pb1803/auction-mesh/actions/runs/50028241993
-- [x] Provisioned Neon Postgres project `auctionmesh`, region `aws-ap-southeast-1`, project ID `mute-pond-91275891`.
-- [x] Applied initial SQL migration and verified the six tables `users`, `rooms`, `teams`, `players`, `bids`, `room_events`.
+## Implemented
+- C++20 auction rules library with validation and mutex-based event sequence in standalone unit tests.
+- C++20 exact branch-and-bound optimizer, budget and role constraints.
+- Drogon REST + authenticated room WebSockets; host-only nomination/settlement/finish.
+- Persistent PostgreSQL rooms, member sessions, franchises, bids, auction events; SQL transactions lock room rows before mutations.
+- 256-bit session tokens held only in browser tab, SHA-256 hashed database session records, 60-second one-use WebSocket tickets.
+- Neon `auctionmesh` project in Singapore with both schema migrations applied and restricted `auctionmesh_app` role verified.
+- Responsive Next.js create/join/dashboard, live updates, catalog, events and squad recommendations.
+- Local Docker Compose configuration, Dockerfile for API and frontend, GitHub Actions.
+- Vercel project `auction-mesh` production frontend READY at https://auction-mesh.vercel.app.
+- Render Free service `auctionmesh-api-pb1803` linked to Neon; hosted health not yet verified.
+- CI run 50031275375 (commit 8808d560): all engine, frontend, server integration and Docker runtime smoke jobs passed.
 
-## Verified limitations
-- In-memory engine only: changes are **not yet saved to the database**.
-- API uses a single seeded demo room with no authentication or host permissions.
-- WebSocket/REST integration is implemented but not yet covered by end-to-end multiplayer tests.
-- Docker build and runtime smoke tests have not yet been performed.
-- No Render backend or Vercel frontend deployment is live.
+## Additional tests in next commit
+- Eight concurrent bidders, lobby capacity, live joining broadcast and after-process-restart persistence are added. Their status must be verified in the new CI run.
 
-## Next implementation priority
-1. Server-issued sessions, room/team membership and authenticated host control.
-2. PostgreSQL integration with migrations and transactional persistence.
-3. Reliable reconnect and event recovery plus multi-client end-to-end tests.
-4. Expand optimization API, player data and frontend UX.
-5. Docker smoke test, production-safe CORS/origin protection and deployment.
+## Caveats
+- No hosted end-to-end browser test yet; backend Render build may still be in progress.
+- Guest sessions are not recoverable across browser tab closure.
+- Single-process room WebSocket fanout; no cross-instance pub/sub.
+- Simplified in-process IP throttling, no comprehensive external security audit.
+- Server timer automation and advanced load testing remain future tasks.

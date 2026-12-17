@@ -1,21 +1,22 @@
-# Architecture
+# AuctionMesh architecture
 
 ```mermaid
 flowchart TD
-  Browser[Next.js browser client] -->|HTTPS REST| API[C++ Drogon server]
-  Browser <-->|WSS events| API
-  API --> Engine[C++20 AuctionEngine]
-  API -.->|planned persistence| Neon[(Neon PostgreSQL)]
+  Browser[Next.js frontend on Vercel] -->|HTTPS REST proxy| API[C++ Drogon on Render]
+  Browser <-->|Authenticated WSS ticket + snapshot| API
+  API -->|Transactions and room row locks| Database[(Neon PostgreSQL)]
+  API -->|Optimize roster| Optimizer[C++20 branch-and-bound]
+  Engine[Independent C++20 AuctionEngine] -.->|Shared domain concepts and tested rules| API
 ```
 
-## Room life cycle
-Lobby -> nomination -> repeated bid acceptance -> sale/unsold -> next lot -> completed.
+## Identity and authorization
+The host generates a room and receives its own secret. Participants join only before auction begins and receive room-scoped secrets; each has a linked team. Server does not trust client-supplied team IDs and checks host authority for nominate/close/finish. Bearer tokens are SHA-256 hashed in PostgreSQL. Socket tickets are single-use, short-lived and require trusted Origin.
 
-## Consistency
-Single-process engine serializes transitions with a mutex. Each event has a monotonic sequence. Later database-backed deployment must execute each bid and settlement under a PostgreSQL row lock / transaction to prevent inconsistencies across instances.
+## Transactions and event correctness
+A mutating request begins PostgreSQL transaction, validates room membership, locks the room row `FOR UPDATE`, verifies current lot, budget, role and phase, inserts transaction updates and increments room version plus event, then commits. Bid and settlement compete safely under row locking. A room event is pushed over sockets only after commit.
 
-## Security
-Current adapter is a **development prototype** and deliberately binds to localhost by default. It has no verified authentication or host authority; do not expose publicly. Production stage requires verified identities, authorization, strict origin policies, room-scoped tokens, rate limits and durable state.
+## Network and recovery
+Frontend proxies REST to Render via Next.js rewrite, while browser WSS connects directly to Render. Reconnect retrieves persisted snapshot. Cursor-based events support recovery. Host/participant identity is per browser tab via sessionStorage. Initial service uses one instance; cross-instance fanout will need message broker.
 
-## Failure behavior
-A disconnect does not cancel a lot. Clients fetch a fresh snapshot on reconnect. The prototype stores state in RAM and loses it on process restart; durable recovery is M4.
+## Deployment and resource use
+Vercel Hobby for Next.js; Render Free Docker for the C++ API; Neon Free for PostgreSQL. Render /api/health checks liveness without continually waking Neon; /api/ready checks PostgreSQL connection. Use restricted DB role for app traffic and keep DATABASE_URL as server-only environment variable.

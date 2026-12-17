@@ -48,15 +48,16 @@ void execute(const Callback& done,const std::function<Json::Value()>& work,
     send(done,j,500);return;
   }
   send(done,result);
-  if(changed_room.empty())return;
+  const auto room_code = changed_room == "joined" ? result["roomCode"].asString() : changed_room;
+  if(room_code.empty())return;
   try {
     Json::Value message;
     message["type"]="snapshot";
-    message["data"]=store->public_snapshot(changed_room);
+    message["data"]=store->public_snapshot(room_code);
     Json::StreamWriterBuilder builder;builder["indentation"]="";
     const auto payload=Json::writeString(builder,message);
     std::lock_guard lock(peers_mutex);
-    const auto match=rooms.find(changed_room);
+    const auto match=rooms.find(room_code);
     if(match!=rooms.end())
       for(const auto& conn:match->second) if(conn->connected())conn->send(payload);
   } catch(const std::exception& err) {
@@ -155,7 +156,7 @@ int main() {
     execute(done,[&]{throttle_public_request(req);return store->create_room(body_string(req,"displayName"),body_string(req,"teamName"));});
   },{Post});
   app().registerHandler("/api/rooms/join",[](const HttpRequestPtr& req,Callback&& done) {
-    execute(done,[&]{throttle_public_request(req);return store->join_room(body_string(req,"roomCode"),body_string(req,"displayName"),body_string(req,"teamName"));});
+    execute(done,[&]{throttle_public_request(req);return store->join_room(body_string(req,"roomCode"),body_string(req,"displayName"),body_string(req,"teamName"));},"joined");
   },{Post});
   app().registerHandler("/api/rooms/{1}",[](const HttpRequestPtr& req,Callback&& done,std::string code) {
     execute(done,[&]{return store->snapshot(code,bearer(req));});
