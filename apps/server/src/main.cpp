@@ -100,7 +100,6 @@ void seed() {
 }
 int main() {
   seed();
-  app().registerController(std::make_shared<RoomSocket>());
   app().registerHandler("/api/health",[](const HttpRequestPtr&,std::function<void(const HttpResponsePtr&)>&& callback) {
     Json::Value j;j["ok"]=true;j["service"]="auctionmesh-api";callback(json_response(j));
   },{Get});
