@@ -1,6 +1,6 @@
 FROM ubuntu:24.04 AS builder
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  cmake g++ git libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev && rm -rf /var/lib/apt/lists/*
+  cmake g++ git libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev libmariadb-dev libpq-dev libsqlite3-dev libbrotli-dev libyaml-cpp-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /project
 COPY . .
 RUN cmake -S . -B build -DAUCTIONMESH_BUILD_SERVER=ON -DCMAKE_BUILD_TYPE=Release && \

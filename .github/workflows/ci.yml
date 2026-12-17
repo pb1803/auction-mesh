@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Drogon
-        run: sudo apt-get update && sudo apt-get install -y libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev
+        run: sudo apt-get update && sudo apt-get install -y libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev libmariadb-dev libpq-dev libsqlite3-dev libbrotli-dev libyaml-cpp-dev
       - name: Configure API
         run: cmake -S . -B build -DAUCTIONMESH_BUILD_SERVER=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build API
