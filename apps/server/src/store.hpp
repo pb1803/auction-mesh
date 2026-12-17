@@ -24,6 +24,7 @@ public:
                         const std::string& team_name);
   Json::Value snapshot(const std::string& code, const std::string& token) const;
   Json::Value public_snapshot(const std::string& code) const;
+  Json::Value recommendations(const std::string& code, const std::string& token) const;
   Json::Value events(const std::string& code, const std::string& token,
                      std::uint64_t after) const;
   Json::Value nominate(const std::string& code, const std::string& token,

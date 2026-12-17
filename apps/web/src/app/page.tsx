@@ -15,6 +15,11 @@ type Player = {
 type Team = {id:string;name:string;budget:number;playerIds:string[]};
 type AuctionEvent = {sequence:number;kind:string;teamId:string;playerId:string;amount:number};
 type Session = {roomCode:string;token:string;teamId:string;isHost:boolean};
+type Recommendation = {
+  budget:number;slotsAvailable:number;feasible:boolean;totalCost:number;
+  totalScore:number;nodesExplored:number;
+  selected:{id:string;name:string;price:number;score:number;role:Role}[]
+};
 type Snapshot = {
   roomCode:string;phase:"lobby"|"bidding"|"complete";version:number;
   activePlayerId:string|null;leaderTeamId:string|null;leadingBid:number;
@@ -62,6 +67,8 @@ export default function Home() {
   const [status,setStatus]=useState("");
   const [filter,setFilter]=useState<"all"|Role>("all");
   const [tab,setTab]=useState<"catalog"|"activity">("catalog");
+  const [strategy,setStrategy]=useState<Recommendation|null>(null);
+  const [strategyBusy,setStrategyBusy]=useState(false);
   const socket=useRef<WebSocket|null>(null);
 
   useEffect(()=>{
@@ -153,9 +160,17 @@ export default function Home() {
     }catch(err){setStatus(err instanceof Error?err.message:"Action rejected");}
     finally{setBusy(false);}
   };
+  const recommend=async()=>{
+    if(!session || strategyBusy)return;
+    setStrategyBusy(true);setStatus("");
+    try {
+      setStrategy(await request<Recommendation>("/rooms/"+session.roomCode+"/recommendations",session.token));
+    } catch(err){setStatus(err instanceof Error?err.message:"Optimization failed");}
+    finally{setStrategyBusy(false);}
+  };
   const logout=()=>{
     sessionStorage.removeItem(STORAGE_KEY);socket.current?.close();
-    setSession(null);setSnapshot(null);setConnected(false);setStatus("");
+    setSession(null);setSnapshot(null);setConnected(false);setStatus("");setStrategy(null);
   };
   const current=snapshot?.players.find(p=>p.id===snapshot.activePlayerId);
   const leader=snapshot?.teams.find(t=>t.id===snapshot.leaderTeamId);
@@ -258,7 +273,17 @@ export default function Home() {
               {visible.map(p=><div className="player-row" key={p.id}><div className="player-name"><span className="small-avatar">{initials(p.name)}</span><strong>{p.name}</strong></div><span className="role-text">{labelRole(p.role)}</span><strong className="price-text">{fmt(p.basePrice)}</strong><span className={p.auctioned?"player-status unavailable":"player-status"}>{p.sold?"SOLD":p.auctioned?"UNSOLD":"AVAILABLE"}</span><button className="nominate-btn" aria-label={"Nominate "+p.name} title={isHost?"Nominate":"Host controls nominations"} disabled={!isHost||p.auctioned||Boolean(current)||busy||snapshot?.phase==="complete"||(snapshot?.teams.length??0)<2} onClick={()=>void mutate("nominate",{playerId:p.id})}><ArrowRight size={16}/></button></div>)}</div></>
             :<div className="event-list">{[...(snapshot?.events??[])].reverse().map(e=><div className="event-row" key={e.sequence}><span className="sequence">#{e.sequence}</span><span>{noteForEvent(e)}</span><small>{e.kind.replaceAll("_"," ")}</small></div>)}{!snapshot?.events.length&&<p className="empty-caption">No events recorded yet.</p>}</div>}
           </section>
-          <section className="panel insights-panel"><div className="insights-icon"><BadgeCheck size={25}/></div><span className="overline">BUILT FOR CORRECTNESS</span><h2>Concurrency without compromise.</h2><p>Bids are serialized in PostgreSQL transactions. A client never chooses its own team identity or declares a winner.</p><div className="checklist"><span><Check size={16}/> Transactional room locks</span><span><Check size={16}/> Hashed room memberships</span><span><Check size={16}/> Ephemeral WebSocket tickets</span><span><Check size={16}/> Deterministic event sequence</span></div><a href="https://github.com/pb1803/auction-mesh" target="_blank" rel="noreferrer">Explore source code <ArrowRight size={16}/></a></section>
+          <section className="panel insights-panel"><div className="insights-icon"><BadgeCheck size={25}/></div><span className="overline">BUILT FOR CORRECTNESS</span><h2>Concurrency without compromise.</h2><p>Bids are serialized in PostgreSQL transactions. A client never chooses its own team identity or declares a winner.</p><button className="strategy-button" onClick={()=>void recommend()} disabled={strategyBusy}>
+          {strategyBusy?"Optimizing squad…":"Run C++ squad optimizer"} <ArrowRight size={16}/>
+        </button>
+        {strategy&&<div className="strategy-results">
+          <strong>{strategy.feasible?"Optimized squad available":"No feasible squad"}</strong>
+          <span>{strategy.feasible?fmt(strategy.totalCost)+" credits · "+strategy.totalScore+" performance points":"Budget or player roles cannot satisfy every constraint."}</span>
+          {strategy.selected.slice(0,5).map(item=><div className="strategy-row" key={item.id}><span>{item.name}</span><b>{item.score} pts</b></div>)}
+          {strategy.selected.length>5&&<small>+{strategy.selected.length-5} more selections</small>}
+          <small>{fmt(strategy.nodesExplored)} search nodes explored</small>
+        </div>}
+        <div className="checklist"><span><Check size={16}/> Transactional room locks</span><span><Check size={16}/> Hashed room memberships</span><span><Check size={16}/> Ephemeral WebSocket tickets</span><span><Check size={16}/> Deterministic event sequence</span></div><a href="https://github.com/pb1803/auction-mesh" target="_blank" rel="noreferrer">Explore source code <ArrowRight size={16}/></a></section>
         </div>
         <footer><span>AUCTIONMESH · SOFTWARE ENGINEERING PORTFOLIO</span><span><Activity size={14}/> C++20 + PostgreSQL + WebSockets</span></footer>
       </div>

@@ -1,4 +1,5 @@
 #include "store.hpp"
+#include "auction/optimizer.hpp"
 #include <libpq-fe.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <unordered_map>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -305,6 +307,70 @@ Json::Value Store::public_snapshot(const std::string& raw) const {
   auto data=snapshot_data(db,code);
   db.query("COMMIT");
   return data;
+}
+
+Json::Value Store::recommendations(const std::string& code,const std::string& token) const {
+  const auto snap=snapshot(code,token);
+  const auto me=snap["me"]["teamId"].asString();
+  Json::Value own;
+  for(const auto& team:snap["teams"])if(team["id"].asString()==me)own=team;
+  if(own.isNull())throw ApiError(403,"team_missing","Franchise membership is missing");
+  auction::SquadConstraints constraints;
+  constraints.budget=own["budget"].asInt64();
+  const auto owned=own["playerIds"].size();
+  constraints.max_players=owned>=11?0:11-owned;
+  std::array<int,4> have{};
+  auto position=[](const std::string& role)->int {
+    if(role=="batter")return 0;
+    if(role=="bowler")return 1;
+    if(role=="all_rounder")return 2;
+    return 3;
+  };
+  std::vector<auction::Candidate> candidates;
+  std::unordered_map<std::string,Json::Value> available;
+  for(const auto& p:snap["players"]) {
+    if(p["teamId"].asString()==me)++have[position(p["role"].asString())];
+    if(!p["auctioned"].asBool()) {
+      const auto role=p["role"].asString();
+      const auto kind=role=="batter"?auction::Role::Batter:
+                      role=="bowler"?auction::Role::Bowler:
+                      role=="all_rounder"?auction::Role::AllRounder:
+                                         auction::Role::Wicketkeeper;
+      const auto id=p["id"].asString();
+      candidates.push_back({id,kind,p["basePrice"].asInt64(),p["performanceScore"].asInt()});
+      available.emplace(id,p);
+    }
+  }
+  constraints.min_batters=std::max(0,4-have[0]);
+  constraints.min_bowlers=std::max(0,3-have[1]);
+  constraints.min_all_rounders=std::max(0,2-have[2]);
+  constraints.min_wicketkeepers=std::max(0,1-have[3]);
+  Json::Value output;
+  output["budget"]=Json::Int64(constraints.budget);
+  output["slotsAvailable"]=static_cast<unsigned int>(constraints.max_players);
+  output["selected"]=Json::Value(Json::arrayValue);
+  if(constraints.max_players==0) {
+    const bool feasible=constraints.min_batters+constraints.min_bowlers+
+                        constraints.min_all_rounders+constraints.min_wicketkeepers==0;
+    output["feasible"]=feasible;output["totalCost"]=Json::Int64(0);
+    output["totalScore"]=0;output["nodesExplored"]=0;return output;
+  }
+  // The exact solver is bounded to 24 candidates; prevent silent approximation.
+  if(candidates.size()>24)
+    throw ApiError(409,"too_many_candidates","Optimizer currently supports up to 24 available players");
+  const auto result=auction::optimize_squad(candidates,constraints);
+  output["feasible"]=result.feasible;
+  output["totalCost"]=Json::Int64(result.total_cost);
+  output["totalScore"]=result.total_score;
+  output["nodesExplored"]=static_cast<Json::UInt64>(result.nodes_explored);
+  for(const auto& id:result.selected_ids) {
+    const auto& p=available.at(id);
+    Json::Value item;
+    item["id"]=id;item["name"]=p["name"];item["role"]=p["role"];
+    item["price"]=p["basePrice"];item["score"]=p["performanceScore"];
+    output["selected"].append(item);
+  }
+  return output;
 }
 Json::Value Store::events(const std::string& raw,const std::string& token,std::uint64_t after) const {
   const auto code=room_code(raw);

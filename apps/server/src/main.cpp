@@ -3,6 +3,8 @@
 #include <drogon/WebSocketController.h>
 #include <drogon/WebSocketConnection.h>
 #include <cstdlib>
+#include <chrono>
+#include <deque>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -19,6 +21,8 @@ std::unique_ptr<Store> store;
 std::mutex peers_mutex;
 std::unordered_map<std::string,std::set<WebSocketConnectionPtr>> rooms;
 std::unordered_map<WebSocketConnectionPtr,std::string> socket_rooms;
+std::mutex rate_mutex;
+std::unordered_map<std::string,std::deque<std::chrono::steady_clock::time_point>> rate_history;
 using Callback=std::function<void(const HttpResponsePtr&)>;
 
 HttpResponsePtr json_reply(const Json::Value& json,int status=200) {
@@ -58,6 +62,15 @@ void execute(const Callback& done,const std::function<Json::Value()>& work,
   } catch(const std::exception& err) {
     std::cerr<<"Post-commit websocket notification failed: "<<err.what()<<'\n';
   }
+}
+void throttle_public_request(const HttpRequestPtr& req) {
+  const auto client=req->getPeerAddr().toIp();
+  const auto now=std::chrono::steady_clock::now();
+  std::lock_guard lock(rate_mutex);
+  auto& hits=rate_history[client];
+  while(!hits.empty() && now-hits.front()>std::chrono::minutes(1))hits.pop_front();
+  if(hits.size()>=20)throw ApiError(429,"rate_limited","Too many room requests; try again later");
+  hits.push_back(now);
 }
 std::string bearer(const HttpRequestPtr& req) {
   auto value=req->getHeader("authorization");
@@ -135,13 +148,16 @@ int main() {
     send(done,j,j["ok"].asBool()?200:503);
   },{Get});
   app().registerHandler("/api/rooms",[](const HttpRequestPtr& req,Callback&& done) {
-    execute(done,[&]{return store->create_room(body_string(req,"displayName"),body_string(req,"teamName"));});
+    execute(done,[&]{throttle_public_request(req);return store->create_room(body_string(req,"displayName"),body_string(req,"teamName"));});
   },{Post});
   app().registerHandler("/api/rooms/join",[](const HttpRequestPtr& req,Callback&& done) {
-    execute(done,[&]{return store->join_room(body_string(req,"roomCode"),body_string(req,"displayName"),body_string(req,"teamName"));});
+    execute(done,[&]{throttle_public_request(req);return store->join_room(body_string(req,"roomCode"),body_string(req,"displayName"),body_string(req,"teamName"));});
   },{Post});
   app().registerHandler("/api/rooms/{1}",[](const HttpRequestPtr& req,Callback&& done,std::string code) {
     execute(done,[&]{return store->snapshot(code,bearer(req));});
+  },{Get});
+  app().registerHandler("/api/rooms/{1}/recommendations",[](const HttpRequestPtr& req,Callback&& done,std::string code) {
+    execute(done,[&]{return store->recommendations(code,bearer(req));});
   },{Get});
   app().registerHandler("/api/rooms/{1}/events",[](const HttpRequestPtr& req,Callback&& done,std::string code) {
     execute(done,[&]{return store->events(code,bearer(req),after_number(req));});

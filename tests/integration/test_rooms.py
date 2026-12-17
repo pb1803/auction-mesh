@@ -112,6 +112,13 @@ def main():
     assert state["me"]["isHost"] is True
     assert len(state["teams"]) == 2 and len(state["players"]) == 12
     first_player = next(p for p in state["players"] if p["basePrice"] == 100)
+    assert_status(call("GET", route + "/recommendations"), 401)
+    status, proposal = call("GET", route + "/recommendations", token=host_token)
+    assert_status((status, proposal), 200)
+    assert proposal["feasible"], proposal
+    assert proposal["totalCost"] <= 1000 and proposal["totalScore"] > 0
+    assert len(proposal["selected"]) >= 10
+
 
     tickets = []
     for token in (host_token, guest_token):
