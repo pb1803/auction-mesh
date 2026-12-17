@@ -7,7 +7,7 @@ RUN cmake -S . -B build -DAUCTIONMESH_BUILD_SERVER=ON -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  libdrogon1 ca-certificates && rm -rf /var/lib/apt/lists/*
+  libdrogon1t64 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /project/build/auctionmesh_server /usr/local/bin/auctionmesh_server
 ENV PORT=8080
 EXPOSE 8080
