@@ -1,0 +1,20 @@
+name: Hosted production smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tests/production_smoke.py
+permissions:
+  contents: read
+jobs:
+  production-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      AUCTIONMESH_PUBLIC_URL: https://auction-mesh.vercel.app
+      AUCTIONMESH_WS_HOST: auctionmesh-api-pb1803.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: End-to-end public HTTPS, WSS, authentication and transactions
+        run: python3 tests/production_smoke.py
