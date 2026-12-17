@@ -37,7 +37,7 @@ try{
  await host.screenshot({path:OUT+"/overview-desktop.png",fullPage:true});
  const code=hostSession.roomCode;
 
- const mobileContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1});
+ const mobileContext=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1});
  const guest=await mobileContext.newPage();
  guest.on("pageerror",error=>errors.push("guest: "+error.message));
  await guest.goto(BASE+"/?join="+code,{waitUntil:"domcontentloaded",timeout:90000});
