@@ -1,68 +1,80 @@
 # AuctionMesh
-### A real-time multiplayer auction and exact squad optimization platform
+**Real-time multiplayer auction studio · C++20 + PostgreSQL + WebSockets + Next.js**
 
-A **computer science engineering portfolio project** built around server-authoritative concurrency, PostgreSQL transactions, WebSocket fanout, C++20 algorithms, and a polished Next.js interface. The demo uses fictional cricket athletes and **virtual credits only**; no gambling or payments.
+[Open live application](https://auction-mesh.vercel.app) ·
+[Repository](https://github.com/pb1803/auction-mesh) ·
+[Master checklist](CHECKLIST.md) ·
+[Engineering plan](plan.md) ·
+[Frontend design system](docs/ui-design-system.md)
 
-## Tech stack
+AuctionMesh is an engineering portfolio project demonstrating live auctions, database transaction isolation, server-authenticated room membership, WebSocket event fanout, exact constrained optimization and a polished responsive product interface.
+
+The game uses **fictional athletes and virtual credits**. No payments or real-money wagering.
+
+## Stack
 | Layer | Technology |
-| --- | --- |
-| Authoritative engine and optimizer | C++20, CMake, branch-and-bound |
-| API and WebSocket server | C++20, Drogon, libpq, OpenSSL |
-| Frontend | Next.js, React, TypeScript, CSS |
-| Durable state and room events | PostgreSQL 17 / Neon |
-| Dev and CI | Docker Compose, GitHub Actions |
-| Planned hosted services | Vercel + Render Free + Neon Free |
+|---|---|
+| Domain engine and optimizer | C++20, CMake, exact branch-and-bound |
+| HTTP/WebSocket backend | C++20, Drogon, libpq, OpenSSL |
+| Database | Neon PostgreSQL 17, SQL migrations |
+| Frontend | Next.js 15, TypeScript, React 19, Tailwind CSS v4 |
+| UI library | Radix UI, locally owned shadcn-style primitives, CVA, Sonner, Recharts, Lucide |
+| Testing | C++ unit tests, HTTP+WebSocket integration, multi-client concurrency, process restart, Docker smoke |
+| Hosting | Vercel Hobby, Render Free (Singapore), Neon Free (Singapore) |
 
-## What works
-- Create a room and share an 8-character invite code with other players.
-- Join a franchise before bidding starts (2–8 teams per room).
-- Host-only nominations, closing lots and finishing an auction.
-- Server-authoritative bidding with a minimum increment, budgets and roster limits.
-- Atomic PostgreSQL row locking serializes concurrent bids and sale settlement.
-- Authenticated sessions are randomly generated; only SHA-256 digests are stored.
-- WebSocket subscribers require one-time, short-lived tickets and a trusted browser origin.
-- Reconnect fetches the persisted current snapshot; versioned events support replay.
-- C++ branch-and-bound squad optimizer recommends role-balanced candidates within budget.
-- GitHub Actions compiles backend/frontend and exercises concurrent bidding and WebSocket fanout.
+## Features currently working
+- Create a private auction and invite other participants with room code or link.
+- Join one of up to eight competing franchises; authenticated host has exclusive nomination/closure privileges.
+- View player scouting catalog, rating and position filters, and real-time nominations.
+- Bid with a clear minimum increment; backend validates roster capacity, ownership and budgets.
+- Record winning bids, player sales and budget settlement atomically in PostgreSQL transactions.
+- Recover state after reconnect and API restart, retaining event version history.
+- Compare team budgets, rosters and live auction spend.
+- Use exact C++ branch-and-bound optimizer to select a role-constrained squad within available credits.
+- Switch between desktop/mobile dashboards and optional dark mode.
+- Production HTTPS and WSS flow is covered by a public smoke test.
 
-## Quick start: Docker Compose
-Install Docker Desktop or Docker Engine with Compose, then from this repo:
+## Architecture
+\`\`\`mermaid
+flowchart TD
+  User[Web browser] -->|HTTPS REST| V[Vercel Next.js]
+  V -->|API rewrite| R[Render Free Drogon C++20 server]
+  User <-->|Secure room WebSockets| R
+  R -->|PostgreSQL row-lock transactions| N[(Neon PostgreSQL)]
+  R -->|Constrained recommendations| O[C++20 exact optimizer]
+\`\`\`
+The standalone C++ rule engine is independently tested; integration of that library into the persistence adapter is a future refactoring milestone.
+
+## Run locally using Docker
+Install Docker + Docker Compose, then:
 \`\`\`bash
+git clone https://github.com/pb1803/auction-mesh.git
+cd auction-mesh
 docker compose up --build
 \`\`\`
-Open [http://localhost:3000](http://localhost:3000). This starts a local PostgreSQL instance, the C++ server and Next.js. The initial schema is loaded automatically into a new Docker volume.
+Open **http://localhost:3000**.
 
-To reset **only your local development database**:
+The first launch initializes PostgreSQL through \`database/001_init.sql\` and \`database/002_sessions.sql\`. Only delete the local Docker volume if you explicitly want to discard demo data:
 \`\`\`bash
 docker compose down -v
 \`\`\`
 
 ## Manual development
-1. Run PostgreSQL 17; apply \`database/001_init.sql\` then \`database/002_sessions.sql\`.
-2. Set \`DATABASE_URL\`, \`APP_ORIGIN=http://localhost:3000\`, \`PORT=8080\` and \`AUCTIONMESH_BIND=127.0.0.1\`.
-3. Install CMake, a C++20 compiler, Drogon development dependencies, PostgreSQL headers and OpenSSL headers.
-4. Build with \`cmake -S . -B build -DAUCTIONMESH_BUILD_SERVER=ON && cmake --build build --parallel\`.
-5. Run \`./build/auctionmesh_server\`.
-6. In \`apps/web\`, set \`API_ORIGIN\` and \`NEXT_PUBLIC_WS_URL\` from \`.env.example\`, then \`npm install && npm run dev\`.
+See [docs/development.md](docs/development.md). Backend uses \`DATABASE_URL\`, \`APP_ORIGIN\`, \`AUCTIONMESH_BIND\`, \`PORT\`; frontend uses \`API_ORIGIN\` and \`NEXT_PUBLIC_WS_URL\`. Copy example environment files and configure your own local secrets. **Do not place a Neon password or bearer token into GitHub.**
 
 ## Tests
-\`\`\`bash
-cmake -S . -B build
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-\`\`\`
-GitHub Actions also starts a real PostgreSQL test service and executes \`tests/integration/test_rooms.py\`, including simultaneous bids and a pair of live WebSocket connections.
+- \`ctest --test-dir build --output-on-failure\` — C++ engine and optimizer.
+- \`tests/integration/test_rooms.py\` — eight-member room, competing bids, host permissions, WSS broadcast and event ordering against a PostgreSQL test container.
+- \`tests/integration/check_restart.py\` — API restart preserves room state.
+- \`docker build -f apps/server/Dockerfile -t auctionmesh-api .\` — production Docker package.
+- \`tests/production_smoke.py\` — actual hosted Vercel → Render → Neon HTTPS/WSS test.
 
-## Security model
-- Clients cannot supply the bidder's team ID; the server resolves identity from the bearer session.
-- Host-only commands enforce authorization on every request.
-- The room row is locked \`FOR UPDATE\` in a SQL transaction before modifying bids, budgets, lots or events.
-- Credentials only belong in server environment variables, never source control or browser bundles.
-- \`APP_ORIGIN\` controls accepted WebSocket origins. The Next.js server proxies REST requests.
-- Room creation/joining has basic per-IP throttling for this single-instance demo.
-- No anonymous direct database access is configured.
+CI references: [expanded backend & Docker](https://github.com/pb1803/auction-mesh/actions/runs/50032030556),
+[UI build](https://github.com/pb1803/auction-mesh/actions/runs/50073003086),
+[hosted smoke](https://github.com/pb1803/auction-mesh/actions/runs/50073302145).
 
-## Current limitations
-This is a portfolio-grade **single-server** architecture, not a globally distributed system. Cross-instance WebSocket pub/sub, user account recovery, strong abuse prevention beyond a simple in-process limiter, automated database backup drills and large-scale load tests are future work. The optimizer handles up to 24 available players exactly.
+## Next engineering milestones
+See [CHECKLIST.md](CHECKLIST.md) for a prioritized, complete master checklist. Highest-value outstanding work: server-owned auction timers, host recovery, custom player pools and auction configuration, stronger rate limiting and load tests, accessible browser/mobile QA, final results screen and a recorded interview demo.
 
-Refer to [plan.md](plan.md), [progress.md](progress.md), [API docs](docs/api.md), [persistence design](docs/persistence.md) and [optimizer details](docs/optimizer.md).
+## Free hosting notes
+Render Free may suspend idle instances, so reconnecting clients can see a cold start; Neon has resource/compute quotas; Vercel Hobby is suitable for this personal portfolio application. These are not paid production uptime guarantees.

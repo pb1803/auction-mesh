@@ -1,25 +1,32 @@
-# AuctionMesh — current verified progress
-Date: 2026-12-17
+# AuctionMesh — development status (2026-12-17)
 
-## Implemented
-- C++20 auction rules library with validation and mutex-based event sequence in standalone unit tests.
-- C++20 exact branch-and-bound optimizer, budget and role constraints.
-- Drogon REST + authenticated room WebSockets; host-only nomination/settlement/finish.
-- Persistent PostgreSQL rooms, member sessions, franchises, bids, auction events; SQL transactions lock room rows before mutations.
-- 256-bit session tokens held only in browser tab, SHA-256 hashed database session records, 60-second one-use WebSocket tickets.
-- Neon `auctionmesh` project in Singapore with both schema migrations applied and restricted `auctionmesh_app` role verified.
-- Responsive Next.js create/join/dashboard, live updates, catalog, events and squad recommendations.
-- Local Docker Compose configuration, Dockerfile for API and frontend, GitHub Actions.
-- Vercel project `auction-mesh` production frontend READY at https://auction-mesh.vercel.app.
-- Render Free service `auctionmesh-api-pb1803` linked to Neon; hosted health not yet verified.
-- CI run 50031275375 (commit 8808d560): all engine, frontend, server integration and Docker runtime smoke jobs passed.
+## Verified working
+- [x] C++20 auction engine, validator and exact branch-and-bound optimizer unit tests.
+- [x] Native Drogon room API, one-use WebSocket tickets, guest/host membership.
+- [x] PostgreSQL transactions on Neon, persistent budgets, sold players and event versions.
+- [x] Eight-way simultaneous-bid integration test: exactly one accepted bidder.
+- [x] Live WebSocket fanout test for teams joining, nominations, bids and settlement.
+- [x] Process-restart test verifies persistent room, roster and event state.
+- [x] Render Free Docker deployment marked live (service auctionmesh-api-pb1803).
+- [x] Vercel production frontend ready at https://auction-mesh.vercel.app.
+- [x] Vercel /api/health and /api/ready both returned HTTP 200, including Neon connection.
+- [x] Hosted production smoke successfully created room, joined guest, received WSS snapshots, placed bid, closed sale and retrieved optimizer.
+- [x] Responsive v2 frontend: Tailwind v4, Radix components, Sonner, Recharts and branded light/indigo/orange theme.
+- [x] Frontend TypeScript and Next.js production build passed.
+- [x] Docker, engine, frontend, integration full CI green in run 50073003086.
 
-## Additional tests in next commit
-- Eight concurrent bidders, lobby capacity, live joining broadcast and after-process-restart persistence are added. Their status must be verified in the new CI run.
+## Verified tool references
+- UI build and all CI jobs: https://github.com/pb1803/auction-mesh/actions/runs/50073003086
+- Hosted public flow: https://github.com/pb1803/auction-mesh/actions/runs/50073302145
 
-## Caveats
-- No hosted end-to-end browser test yet; backend Render build may still be in progress.
-- Guest sessions are not recoverable across browser tab closure.
-- Single-process room WebSocket fanout; no cross-instance pub/sub.
-- Simplified in-process IP throttling, no comprehensive external security audit.
-- Server timer automation and advanced load testing remain future tasks.
+## Known limitations
+- Guest identity lasts for a browser session; no account recovery.
+- Host manually closes lots; no server-authoritative countdown.
+- Players are fictional and pool is initially seeded; no custom CSV import.
+- In-memory per-IP limiter, not central rate limiting.
+- Single-instance WSS fanout only, not cross-replica.
+- Standalone C++ rule engine isn't yet the only production rule source.
+- UI browser screenshot, keyboard/a11y and mobile Safari QA are not yet completed.
+- Deeper security, throughput, backup/restore, monitoring and benchmarking remain.
+
+See [CHECKLIST.md](CHECKLIST.md) for remaining work, [docs/ui-design-system.md](docs/ui-design-system.md) for frontend implementation and [plan.md](plan.md) for milestones.
