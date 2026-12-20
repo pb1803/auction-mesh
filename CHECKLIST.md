@@ -112,7 +112,9 @@ The auction uses fictional players and virtual credits only; no betting, actual 
 - [x] Add reproducible before/after synthetic latency and throughput benchmarks; retain raw data artifacts.
 - [x] Preserve light/indigo/orange frontend and add countdown and reconnect reconciliation.
 - [x] Update architecture, Redis failure contract, API/setup docs and verified resume bullets.
-- [ ] Provision a **private, secured** production Redis endpoint (not yet connected to Render).
+- [x] Provision free Redis-protocol compatible Render Key Value on the internal Singapore network and connect it to the C++ backend.
+- [x] Verify real production Redis presence, WSS, idempotency, expiry metadata and leaderboard in hosted smoke test.
+- [ ] Demonstrate cross-instance Pub/Sub with multiple hosted C++ instances (tested on two instances in CI).
 - [ ] Add native Redis TLS if the chosen provider is TLS-only.
 - [ ] Benchmark under several runs with varying concurrency, host cold-starts and load patterns.
 - [ ] Introduce PostgreSQL connection pooling and measured SQL query improvements.

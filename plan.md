@@ -60,7 +60,8 @@ For implementation granularity see [CHECKLIST.md](CHECKLIST.md).
 - [x] Transactional idempotency claims on accepted bids.
 - [x] Third additive migration, indexes, multi-node/Redis-failure CI tests.
 - [x] Reproducible baseline-vs-Redis performance workload with raw artifacts.
-- [ ] Configure protected production Redis and verify multiple Render instances.
+- [x] Configure Render Free Key Value on a private Singapore network and verify single-instance production Redis behavior.
+- [ ] Verify multiple hosted Render instances with shared Redis (CI already verifies multi-instance behavior).
 - [ ] Pool PostgreSQL connections and benchmark before/after changes.
 - [ ] Add native Redis TLS, stronger observability and security/soak testing.
 

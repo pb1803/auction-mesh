@@ -101,10 +101,13 @@ docker compose exec -T db psql -U auctionmesh -d auctionmesh < database/003_redi
 \`\`\`
 No existing working files or production data need to be reset.
 
-**Production status:** Vercel + Render + Neon continues to run in PostgreSQL-only compatibility mode until a secure private Redis service is connected to Render. Do not connect a public plaintext Redis endpoint; this initial hiredis integration uses trusted TCP, not native Redis TLS.
+**Production status (20 Dec 2026):** Vercel frontend, Render Free C++ backend, Neon PostgreSQL and a free, volatile Render Key Value (Valkey 8 / Redis protocol) instance are connected. The Redis service is in Render's private Singapore network; no public TCP or Redis password was exposed. The hosted production smoke verified Redis-backed presence, server-owned lot deadlines, idempotent bids, WSS fanout, atomic PostgreSQL settlement and leaderboard data. Only one backend instance is hosted; cross-instance fanout was exercised in CI.
 
 **Engineering details:** [Architecture](docs/architecture.md) · [Redis failure model](docs/redis.md) · [API & idempotency](docs/api.md) · [Local setup](docs/development.md) · [Resume bullets](docs/resume-achievements.md)
 
-**Verification:** [First complete Redis integration CI](https://github.com/pb1803/auction-mesh/actions/runs/50597364842) · [Before/after benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597503493)
+**Verification:** [Final multi-instance Redis CI](https://github.com/pb1803/auction-mesh/actions/runs/50597896630) · [Hosted Redis production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50598194699) · [Initial benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597503493) · [Repeated benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597896624)
 
 The first bounded local benchmark (one CI run, not a production performance claim) observed snapshot GET median **50.18 → 41.45 ms**, p95 **141.90 → 135.90 ms**, throughput **189.99 → 198.34 req/s**. Sequential accepted-bid median was **19.90 → 21.94 ms** (slower) while p95 was **106.28 → 65.02 ms** (lower). View raw artifacts before using figures in a resume.
+
+
+**Benchmark repeatability:** A second CI comparison observed snapshot throughput 219.58 → 235.51 req/s, but snapshot p50 41.832 → 43.446 ms and accepted-bid p50 15.041 → 15.843 ms were slower. Measurements vary across runner loads; these are not production SLAs or statistically validated speedups.

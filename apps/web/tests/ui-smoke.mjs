@@ -70,6 +70,7 @@ try{
  await row.getByRole("button",{name:/Nominate/i}).waitFor({state:"visible"});
  await row.getByRole("button",{name:/Nominate/i}).click();
  await host.getByRole("button",{name:"Overview"}).click();
+ await host.getByRole("timer").waitFor({state:"visible",timeout:15000});
  await host.getByRole("button",{name:/Close current lot/i}).waitFor({state:"visible",timeout:30000});
 
  const place=guest.getByRole("button",{name:/Place bid/i});

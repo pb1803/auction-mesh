@@ -1,6 +1,6 @@
 # DraftArena / AuctionMesh — resume bullets (verified only)
 
-Select 3 of these 4 bullets for a company-specific resume. Do not claim a Redis production deployment, multi-region uptime, or performance gains until those are separately verified.
+Select 3 of these 4 bullets for a company-specific resume. Hosted Redis presence has been verified on Render's free private Key Value service. Do not claim multi-instance *production* deployment, multi-region uptime, or percentage latency improvements; the current two-instance Redis coordination test runs in CI.
 
 1. **Built a C++20 real-time multiplayer auction backend** with Drogon, PostgreSQL row-level locks and atomic bid/settlement transactions, protecting player ownership and franchise budgets under simultaneous bidding.
 

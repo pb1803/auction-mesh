@@ -47,3 +47,7 @@ Save the returned bearer token **locally and privately**; it grants franchise co
 - Never commit live DATABASE_URL, REDIS_PASSWORD, bearer tokens or CI secrets.
 - Redis is used only over trusted private TCP in this build. No native \`rediss://\` TLS support yet.
 - Render Free sleeps after inactivity, which can delay reconnects. PostgreSQL state is unaffected; delayed lots are settled when an instance resumes.
+
+
+## Current free hosted Redis
+A free, non-persistent Render Key Value instance `auctionmesh-ephemeral-redis` now exists in the same Singapore workspace and network as the C++ Render API. The backend has `REDIS_HOST` and `REDIS_PORT` set as server-only configuration. The instance is not reachable from the public internet and is intentionally used only for ephemeral cache, Pub/Sub, rate limits and presence. Do not store winning bids or money amounts as authoritative Redis values.

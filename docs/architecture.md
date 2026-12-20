@@ -42,12 +42,12 @@ Redis is not an event source or transaction database.
 - A second backend instance is supported when *both instances share Redis and PostgreSQL*; without Redis, each instance still works but cannot immediately fan out to a socket on another instance.
 
 ## Deployment
-Current production stack: Vercel frontend, Render Free C++20 service and Neon PostgreSQL. **No hosted Redis service or production Redis credentials are configured by this change.** The production service runs safely in PostgreSQL-only fallback until a private reachable Redis endpoint is connected. The local Docker Compose and GitHub CI both run real Redis.
+Current production stack: Vercel frontend, Render Free C++20 service, Neon PostgreSQL, and free Render Key Value (Valkey 8, Redis-compatible) named `auctionmesh-ephemeral-redis`. The Redis host is configured as a private Singapore-region network endpoint, not a publicly reachable Redis server. The production smoke verified Redis-backed presence, WSS bid flow, PostgreSQL-owned deadline and transactional settlement. Local Docker Compose and CI also run real Redis.
 
-Only connect an authenticated private-network Redis TCP endpoint through \`REDIS_HOST\`/\`REDIS_PORT\` and server-only \`REDIS_PASSWORD\`/\`REDIS_USERNAME\`. This build does **not** negotiate \`rediss://\` TLS; do not transmit credentials to a Redis server across the public internet in plaintext. Native TLS or a secure private tunnel is required before using an external TLS-only provider.
+Render private Key Value connections are unauthenticated by default and inaccessible from the public internet; optionally enable internal ACL authentication. Only connect a trusted private-network Redis TCP endpoint through \`REDIS_HOST\`/\`REDIS_PORT\` and server-only \`REDIS_PASSWORD\`/\`REDIS_USERNAME\`. This build does **not** negotiate \`rediss://\` TLS; do not transmit credentials to a Redis server across the public internet in plaintext. Native TLS or a secure private tunnel is required before using an external TLS-only provider.
 
 ## Deliberately open engineering work
-- Hosting a private Redis service and proving multi-instance WSS in the production environment.
+- Hosting a private Redis service is complete; proving **multi-instance WSS on multiple hosted C++ instances** remains open (covered in local CI).
 - Native Redis TLS support for TLS-only free providers.
 - DB connection pooling, metrics/observability, and high-load backpressure.
 - User account/host recovery, configurable auction pools and rules.

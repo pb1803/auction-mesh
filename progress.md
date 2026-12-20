@@ -29,11 +29,14 @@ Workload: 240 authenticated GET requests at 12 workers, plus 30 sequential accep
 ## Production configuration
 - Frontend stays Vercel, C++ service stays Render, authoritative database stays Neon.
 - Migration 003 applied, backward compatible with earlier server versions.
-- No hosted Redis endpoint has been provisioned or configured; Render continues PostgreSQL-only mode safely.
+- Render Free Redis-compatible Key Value instance `auctionmesh-ephemeral-redis` provisioned in Singapore and connected to the existing Render API via private TCP.
+- Hosted production Redis test PASSED: https://github.com/pb1803/auction-mesh/actions/runs/50598194699 (presence source was `redis`, WSS, persisted deadline, idempotent retry, settlement and leaderboard).
+- Final C++ engine/server integration/frontend/Docker CI PASSED: https://github.com/pb1803/auction-mesh/actions/runs/50597896630.
+- Repeated before/after benchmark PASSED: https://github.com/pb1803/auction-mesh/actions/runs/50597896624; snapshot GET 219.58 → 235.51 req/s, p50 41.832 → 43.446 ms; accepted bid p50 15.041 → 15.843 ms. No generalized speedup claim.
 - Local + CI Redis integrations are real, compiled and exercised, not just dependencies.
 
 ## Remaining priorities
-- Secure hosted Redis (private network / TLS support); verify multi-instance production with live WSS.
+- Private hosted Redis is connected and single-instance production tested. Multi-instance production WSS still needs a second live Render instance; native TLS is only required if switching to an external Redis provider.
 - Connection pooling, stronger benchmark repeatability, rate-limit proxy identity handling and operational metrics.
 - User account recovery, custom player pools, configurable auction/timer controls, enhanced client QA.
 - Standalone C++ engine and persistent SQL rule consolidation.

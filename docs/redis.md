@@ -59,3 +59,7 @@ Security: \`REDIS_HOST\` must resolve to a trusted private address. Native TLS i
 
 ## Tests
 \`tests/integration/test_redis.py\` starts three API nodes: two connected to Redis and one with an intentionally unreachable Redis port. Verifies Pub/Sub fanout, presence, idempotency, leaderboards, expiry, budget conservation, outage fallback and shared rate limits. The CI runner uses disposable PostgreSQL and Redis services.
+
+
+## Verified hosted deployment (20 December 2026)
+Render Free Key Value `auctionmesh-ephemeral-redis` in Singapore runs Valkey 8, a Redis-protocol compatible in-memory engine. It uses the private Render network and volatile storage. The hosted acceptance test [50598194699](https://github.com/pb1803/auction-mesh/actions/runs/50598194699) passed Redis-backed team presence, PostgreSQL deadline, idempotent bid replay, WSS fanout, atomic settlement and leaderboard. The API still handles Redis outages through the local fallback. Horizontal scaling is validated with two instances in CI, **not** on the single-instance free Render production service.
