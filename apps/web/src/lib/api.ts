@@ -4,13 +4,14 @@ export class ApiError extends Error{
   this.name="ApiError";
  }
 }
-export async function api<T>(path:string,sessionToken?:string,body?:unknown):Promise<T>{
+export async function api<T>(path:string,sessionToken?:string,body?:unknown,requestKey?:string):Promise<T>{
  const response=await fetch("/api"+path,{
   method:body===undefined?"GET":"POST",
   cache:"no-store",
   headers:{
    "Content-Type":"application/json",
-   ...(sessionToken?{"Authorization":"Bearer "+sessionToken}:{})
+   ...(sessionToken?{"Authorization":"Bearer "+sessionToken}:{}),
+   ...(requestKey?{"Idempotency-Key":requestKey}:{})
   },
   ...(body===undefined?{}:{body:JSON.stringify(body)})
  });

@@ -18,9 +18,13 @@ export function AuctionStage({snapshot,myTeam,isHost,busy,onBid,onClose,onFinish
  const player=snapshot.players.find(p=>p.id===snapshot.activePlayerId);
  const leader=snapshot.teams.find(t=>t.id===snapshot.leaderTeamId);
  const current=snapshot.leadingBid;
+ const [clock,setClock]=useState(()=>Date.now());
+ useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),250);return ()=>clearInterval(timer)},[]);
+ const remaining=snapshot.lotDeadline?Math.max(0,Math.ceil((Date.parse(snapshot.lotDeadline)-clock)/1000)):null;
+ const expired=remaining===0;
  const minimum=leader?current+10:player?.basePrice??0;
  const soldCount=snapshot.players.filter(x=>x.auctioned).length;
- const canBid=!!(player&&myTeam&&myTeam.id!==leader?.id&&myTeam.playerIds.length<11&&myTeam.budget>=minimum);
+ const canBid=!!(player&&!expired&&myTeam&&myTeam.id!==leader?.id&&myTeam.playerIds.length<11&&myTeam.budget>=minimum);
  const isDone=snapshot.phase==="complete";
  const leadChanges=snapshot.events.filter(event=>event.kind==="bid_accepted").length;
 
@@ -32,6 +36,9 @@ export function AuctionStage({snapshot,myTeam,isHost,busy,onBid,onClose,onFinish
     <div className="flex items-center gap-3">
      <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-extrabold tracking-[.14em] text-white"><span className="size-1.5 animate-pulse rounded-full bg-[#ff986e]"/> {isDone?"COMPLETED":"AUCTION FLOOR"}</span>
      <span className="hidden font-mono text-[10px] tracking-[.12em] text-indigo-200 sm:inline">LOT {String(soldCount+(player?1:0)).padStart(2,"0")}</span>
+     {player&&remaining!==null&&<span role="timer" aria-live="off" className={"rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold "+(remaining<=10?"bg-[#ff866b] text-[#201c3b]":"bg-white/10 text-white")}>
+      {String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}
+     </span>}
     </div>
     <div className="flex items-center gap-2 text-[11px] font-semibold text-[#c7c7ec]"><Radio size={15}/> {snapshot.teams.length} franchises</div>
    </div>

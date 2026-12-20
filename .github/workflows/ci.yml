@@ -47,7 +47,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 12
     env:
+      REDIS_HOST: 127.0.0.1
       DATABASE_URL: postgres://auction_test:auction_test@127.0.0.1:5432/auctionmesh_test
       APP_ORIGIN: http://localhost:3000
       PORT: "8080"
@@ -56,7 +66,7 @@ jobs:
       - name: Install C++ and SQL dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev libmariadb-dev libpq-dev libsqlite3-dev libbrotli-dev libyaml-cpp-dev libhiredis-dev postgresql-client
+          sudo apt-get install -y pkg-config libdrogon-dev libjsoncpp-dev libssl-dev zlib1g-dev uuid-dev libmariadb-dev libpq-dev libsqlite3-dev libbrotli-dev libyaml-cpp-dev libhiredis-dev postgresql-client
       - name: Build Drogon API
         run: |
           cmake -S . -B build -DAUCTIONMESH_BUILD_SERVER=ON -DCMAKE_BUILD_TYPE=Release
@@ -65,12 +75,18 @@ jobs:
         run: |
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/001_init.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/002_sessions.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/003_redis_coordination.sql
       - name: Integration test HTTP, PostgreSQL, WebSockets and concurrent bids
         run: |
           ./build/auctionmesh_server > /tmp/auctionmesh-server.log 2>&1 &
           echo $! > /tmp/auctionmesh-server.pid
-          trap 'cat /tmp/auctionmesh-server.log; kill $(cat /tmp/auctionmesh-server.pid) 2>/dev/null || true' EXIT
+          trap 'cat /tmp/auctionmesh-server.log; cat /tmp/auctionmesh-secondary.log /tmp/auctionmesh-outage.log 2>/dev/null || true; kill $(cat /tmp/auctionmesh-server.pid) $(cat /tmp/auctionmesh-secondary.pid) $(cat /tmp/auctionmesh-outage.pid) 2>/dev/null || true' EXIT
           python3 tests/integration/test_rooms.py
+          PORT=8081 AUCTION_LOT_SECONDS=5 ./build/auctionmesh_server > /tmp/auctionmesh-secondary.log 2>&1 &
+          echo $! > /tmp/auctionmesh-secondary.pid
+          PORT=8082 REDIS_PORT=6390 ./build/auctionmesh_server > /tmp/auctionmesh-outage.log 2>&1 &
+          echo $! > /tmp/auctionmesh-outage.pid
+          python3 tests/integration/test_redis.py
           kill "$(cat /tmp/auctionmesh-server.pid)"
           sleep 1
           ./build/auctionmesh_server >> /tmp/auctionmesh-server.log 2>&1 &
@@ -105,6 +121,7 @@ jobs:
           sudo apt-get install -y postgresql-client
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/001_init.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/002_sessions.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/003_redis_coordination.sql
       - name: Container runtime smoke test
         run: |
           docker run -d --name auctionmesh-api-ci --network host \

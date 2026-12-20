@@ -1,4 +1,5 @@
 #include "store.hpp"
+#include "redis_bridge.hpp"
 #include "auction/optimizer.hpp"
 #include <libpq-fe.h>
 #include <openssl/rand.h>
@@ -16,6 +17,8 @@
 #include <utility>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <optional>
 
 namespace auctionmesh {
 namespace {
@@ -147,7 +150,8 @@ std::uint64_t append(Db& db,const std::string& room,const std::string& kind,
 Result locked_room(Db& db,const std::string& room) {
   auto r=db.query(R"SQL(
     SELECT status,COALESCE(active_player_id::text,'') AS active,
-           COALESCE(leader_team_id::text,'') AS leader, leading_bid
+           COALESCE(leader_team_id::text,'') AS leader, leading_bid,
+           (lot_deadline IS NOT NULL AND lot_deadline <= clock_timestamp()) AS expired
     FROM rooms WHERE id=$1 FOR UPDATE
   )SQL",{room});
   if(PQntuples(r.get())!=1)throw ApiError(404,"not_found","Room not found");
@@ -156,7 +160,8 @@ Result locked_room(Db& db,const std::string& room) {
 Json::Value snapshot_data(Db& db,const std::string& code) {
   const auto rooms=db.query(R"SQL(
     SELECT id::text AS id, status, version,COALESCE(active_player_id::text,'') AS active,
-           COALESCE(leader_team_id::text,'') AS leader,leading_bid
+           COALESCE(leader_team_id::text,'') AS leader,leading_bid,
+           COALESCE(to_char(lot_deadline AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'') AS deadline
     FROM rooms WHERE room_code=$1
   )SQL",{room_code(code)});
   if(PQntuples(rooms.get())!=1)throw ApiError(404,"not_found","Room not found");
@@ -169,6 +174,8 @@ Json::Value snapshot_data(Db& db,const std::string& code) {
   j["activePlayerId"]=active.empty()?Json::Value(Json::nullValue):Json::Value(active);
   j["leaderTeamId"]=leader.empty()?Json::Value(Json::nullValue):Json::Value(leader);
   j["leadingBid"]=Json::Int64(number(rooms,0,"leading_bid"));
+  const auto deadline=field(rooms,0,"deadline");
+  j["lotDeadline"]=deadline.empty()?Json::Value(Json::nullValue):Json::Value(deadline);
   j["teams"]=Json::Value(Json::arrayValue);
   const auto teams=db.query(R"SQL(
     SELECT t.id::text AS id,t.name,t.budget,
@@ -221,10 +228,31 @@ Json::Value snapshot_data(Db& db,const std::string& code) {
   }
   return j;
 }
+
+std::optional<Json::Value> get_cached(RedisBridge* redis,Db& db,const std::string& code){
+ if(!redis || !redis->enabled())return std::nullopt;
+ const auto room=db.query("SELECT version FROM rooms WHERE room_code=$1",{code});
+ if(PQntuples(room.get())!=1)throw ApiError(404,"not_found","Room not found");
+ const auto bytes=redis->snapshot(code,static_cast<std::uint64_t>(number(room,0,"version")));
+ if(!bytes)return std::nullopt;
+ Json::Value doc;Json::CharReaderBuilder reader;std::string errors;
+ std::istringstream input(*bytes);
+ if(!Json::parseFromStream(reader,input,&doc,&errors) || !doc.isObject() || doc["version"].asUInt64()!=
+    static_cast<std::uint64_t>(number(room,0,"version")))return std::nullopt;
+ return doc;
+}
+void store_cached(RedisBridge* redis,const std::string& code,const Json::Value& data){
+ if(!redis || !redis->enabled())return;
+ Json::StreamWriterBuilder writer;writer["indentation"]="";
+ redis->cache_snapshot(code,data["version"].asUInt64(),Json::writeString(writer,data));
+}
 } // namespace
 ApiError::ApiError(int status,std::string code,std::string message)
   :std::runtime_error(std::move(message)),status_(status),code_(std::move(code)) {}
-Store::Store() {
+Store::Store(RedisBridge* redis):redis_(redis) {
+  if(const char* raw=std::getenv("AUCTION_LOT_SECONDS")){
+    try {lot_seconds_=std::clamp(std::stoi(raw),5,300);}catch(...){}
+  }
   const char* url=std::getenv("DATABASE_URL");
   if(!url || !*url)throw ApiError(500,"config_error","DATABASE_URL is required");
   connection_string_=url;
@@ -294,18 +322,25 @@ Json::Value Store::snapshot(const std::string& raw,const std::string& token) con
   const auto code=room_code(raw);
   Db db(connection_string_);db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const auto a=authenticate(db,code,token);
-  auto j=snapshot_data(db,code);
+  auto cached=get_cached(redis_,db,code);
+  auto j=cached?*cached:snapshot_data(db,code);
   const auto name=db.query("SELECT display_name FROM users WHERE id=$1",{a.user});
   j["me"]["teamId"]=a.team;j["me"]["isHost"]=a.host;
   j["me"]["displayName"]=field(name,0,"display_name");
   db.query("COMMIT");
+  if(!cached){
+    Json::Value public_copy=j;public_copy.removeMember("me");
+    store_cached(redis_,code,public_copy);
+  }
   return j;
 }
 Json::Value Store::public_snapshot(const std::string& raw) const {
   const auto code=room_code(raw);
   Db db(connection_string_);db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  auto data=snapshot_data(db,code);
+  auto cached=get_cached(redis_,db,code);
+  auto data=cached?*cached:snapshot_data(db,code);
   db.query("COMMIT");
+  if(!cached)store_cached(redis_,code,data);
   return data;
 }
 
@@ -372,6 +407,98 @@ Json::Value Store::recommendations(const std::string& code,const std::string& to
   }
   return output;
 }
+
+Json::Value Store::leaderboard(const std::string& raw,const std::string& token) const {
+  const auto code=room_code(raw);
+  auto snap=snapshot(code,token); // authenticate against PostgreSQL even on cache hits
+  const auto version=snap["version"].asUInt64();
+  if(redis_){
+    if(auto body=redis_->leaderboard(code,version)){
+      Json::Value cached;Json::CharReaderBuilder reader;std::string err;
+      std::istringstream input(*body);
+      if(Json::parseFromStream(reader,input,&cached,&err) &&
+         cached["version"].asUInt64()==version)return cached;
+    }
+  }
+  Json::Value out;out["version"]=Json::UInt64(version);
+  out["standings"]=Json::Value(Json::arrayValue);
+  std::vector<Json::Value> standings;
+  for(const auto& t:snap["teams"]){
+    std::int64_t rating=0,players=0;
+    for(const auto& p:snap["players"])
+      if(p["sold"].asBool() && p["teamId"].asString()==t["id"].asString()){
+        rating+=p["performanceScore"].asInt();++players;
+      }
+    Json::Value item;item["teamId"]=t["id"];item["teamName"]=t["name"];
+    item["remainingCredits"]=t["budget"];item["rosterSize"]=Json::Int64(players);
+    item["totalRating"]=Json::Int64(rating);
+    standings.push_back(item);
+  }
+  std::sort(standings.begin(),standings.end(),[](const auto& a,const auto& b){
+    if(a["totalRating"].asInt64()!=b["totalRating"].asInt64())
+      return a["totalRating"].asInt64()>b["totalRating"].asInt64();
+    return a["teamName"].asString()<b["teamName"].asString();
+  });
+  for(auto& item:standings)out["standings"].append(item);
+  if(redis_){
+    Json::StreamWriterBuilder writer;writer["indentation"]="";
+    redis_->cache_leaderboard(code,version,Json::writeString(writer,out));
+  }
+  return out;
+}
+Json::Value Store::presence(const std::string& raw,const std::string& token) const {
+  const auto code=room_code(raw);
+  const auto snap=snapshot(code,token); // permission check independent of Redis
+  std::vector<std::string> teams;
+  for(const auto& team:snap["teams"])teams.push_back(team["id"].asString());
+  const auto p=redis_?redis_->presence(code,teams):RedisBridge::Presence{};
+  Json::Value out;out["roomCode"]=code;out["source"]=p.authoritative?"redis":"local_only";
+  out["onlineTeamIds"]=Json::Value(Json::arrayValue);
+  if(p.authoritative)for(const auto& team:p.teams)out["onlineTeamIds"].append(team);
+  return out;
+}
+std::vector<RoomChange> Store::expire_lots(){
+  Db read(connection_string_);
+  const auto expired=read.query(R"SQL(
+    SELECT room_code FROM rooms
+    WHERE status='bidding' AND active_player_id IS NOT NULL AND
+          lot_deadline IS NOT NULL AND lot_deadline<=clock_timestamp()
+    ORDER BY lot_deadline LIMIT 25
+  )SQL");
+  std::vector<RoomChange> updates;
+  for(int i=0;i<PQntuples(expired.get());++i){
+    const auto code=field(expired,i,"room_code");
+    try{
+      Db db(connection_string_);db.query("BEGIN");
+      const auto room=db.query(R"SQL(
+        SELECT id::text AS id,COALESCE(active_player_id::text,'') AS active,
+               COALESCE(leader_team_id::text,'') AS leader,leading_bid
+        FROM rooms WHERE room_code=$1 AND status='bidding' FOR UPDATE
+      )SQL",{code});
+      if(PQntuples(room.get())!=1 || field(room,0,"active").empty())continue;
+      const auto due=db.query("SELECT lot_deadline <= clock_timestamp() AS due FROM rooms WHERE id=$1",{field(room,0,"id")});
+      if(field(due,0,"due")!="t")continue;
+      const auto rid=field(room,0,"id"),pid=field(room,0,"active"),
+                 leader=field(room,0,"leader");
+      const auto amount=number(room,0,"leading_bid");
+      if(!leader.empty()){
+        const auto paid=db.query("UPDATE teams SET budget=budget-$1::bigint WHERE id=$2 AND room_id=$3 "
+                    "AND budget >= $1::bigint RETURNING budget",
+                    {std::to_string(amount),leader,rid});
+        if(PQntuples(paid.get())!=1)throw ApiError(409,"budget_conflict","Expired lot budget conflict");
+        db.query("UPDATE players SET auctioned=TRUE,sold_to_team_id=$2::uuid,sold_price=$3::bigint "
+                 "WHERE id=$1 AND room_id=$4",{pid,leader,std::to_string(amount),rid});
+      } else db.query("UPDATE players SET auctioned=TRUE WHERE id=$1 AND room_id=$2",{pid,rid});
+      db.query("UPDATE rooms SET active_player_id=NULL,leader_team_id=NULL,leading_bid=0,lot_deadline=NULL WHERE id=$1",{rid});
+      const auto version=append(db,rid,leader.empty()?"unsold":"sold",leader,pid,amount);
+      db.query("COMMIT");
+      updates.push_back({code,version});
+    }catch(const std::exception& e){
+      std::cerr<<"Lot expiry skipped for "<<code<<": "<<e.what()<<'\n';
+    }
+  }
+  return updates;
+}
 Json::Value Store::events(const std::string& raw,const std::string& token,std::uint64_t after) const {
   const auto code=room_code(raw);
   Db db(connection_string_);
@@ -406,17 +533,39 @@ Json::Value Store::nominate(const std::string& raw,const std::string& token,cons
   if(PQntuples(p.get())==0)throw ApiError(404,"player_not_found","Player is not in this room");
   if(field(p,0,"auctioned")=="t")throw ApiError(409,"already_auctioned","Player was already auctioned");
   db.query("UPDATE rooms SET status='bidding',active_player_id=$2::uuid,"
-           "leader_team_id=NULL,leading_bid=0 WHERE id=$1",{a.room,player});
+           "leader_team_id=NULL,leading_bid=0,lot_deadline=clock_timestamp()+$3::integer * interval '1 second' WHERE id=$1",{a.room,player,std::to_string(lot_seconds_)});
   const auto version=append(db,a.room,"nominated","",player,number(p,0,"base_price"));
   db.query("COMMIT");
   return success(version,"nominated");
 }
-Json::Value Store::bid(const std::string& raw,const std::string& token,std::int64_t amount) {
+Json::Value Store::bid(const std::string& raw,const std::string& token,std::int64_t amount,
+                       const std::string& idempotency_key) {
+  if(!idempotency_key.empty()) {
+    if(idempotency_key.size()>80 ||
+       !std::all_of(idempotency_key.begin(),idempotency_key.end(),[](unsigned char c){
+         return std::isalnum(c) || c=='-' || c=='_' || c=='.';
+       }))throw ApiError(400,"invalid_idempotency_key","Invalid Idempotency-Key header");
+  }
   if(amount<=0)throw ApiError(400,"invalid_amount","Bid must be a positive integer");
   const auto code=room_code(raw);
   Db db(connection_string_);db.query("BEGIN");
   const auto a=authenticate(db,code,token);
   const auto room=locked_room(db,a.room);
+  if(!idempotency_key.empty()){
+    const auto prior=db.query("SELECT amount,accepted_version FROM bid_requests "
+                             "WHERE room_id=$1 AND token_hash=$2 AND request_key=$3",
+                             {a.room,digest(token),idempotency_key});
+    if(PQntuples(prior.get())==1){
+      if(number(prior,0,"amount")!=amount)
+        throw ApiError(409,"idempotency_conflict","This request key was used for another amount");
+      db.query("COMMIT");
+      auto result=success(number(prior,0,"accepted_version"),"bid_accepted");
+      result["replayed"]=true;
+      return result;
+    }
+  }
+  if(field(room,0,"expired")=="t")
+    throw ApiError(409,"lot_expired","Bidding window is closed");
   const auto player=field(room,0,"active"),leader=field(room,0,"leader");
   if(field(room,0,"status")!="bidding" || player.empty())
     throw ApiError(409,"no_active_lot","No player is open for bids");
@@ -439,6 +588,10 @@ Json::Value Store::bid(const std::string& raw,const std::string& token,std::int6
   db.query("UPDATE rooms SET leader_team_id=$2::uuid,leading_bid=$3::bigint WHERE id=$1",
            {a.room,a.team,std::to_string(amount)});
   const auto version=append(db,a.room,"bid_accepted",a.team,player,amount);
+  if(!idempotency_key.empty())
+    db.query("INSERT INTO bid_requests(room_id,token_hash,request_key,amount,accepted_version) "
+             "VALUES($1,$2,$3,$4,$5)",
+             {a.room,digest(token),idempotency_key,std::to_string(amount),std::to_string(version)});
   db.query("COMMIT");
   return success(version,"bid_accepted");
 }
@@ -462,7 +615,7 @@ Json::Value Store::close_lot(const std::string& raw,const std::string& token) {
   } else {
     db.query("UPDATE players SET auctioned=TRUE WHERE id=$1 AND room_id=$2",{player,a.room});
   }
-  db.query("UPDATE rooms SET active_player_id=NULL,leader_team_id=NULL,leading_bid=0 WHERE id=$1",
+  db.query("UPDATE rooms SET active_player_id=NULL,leader_team_id=NULL,leading_bid=0,lot_deadline=NULL WHERE id=$1",
            {a.room});
   const auto version=append(db,a.room,leader.empty()?"unsold":"sold",leader,player,amount);
   db.query("COMMIT");
@@ -491,16 +644,19 @@ std::string Store::issue_ticket(const std::string& raw,const std::string& token)
            {digest(ticket),a.room,a.user});
   return ticket;
 }
-std::string Store::consume_ticket(const std::string& ticket) {
+SocketIdentity Store::consume_ticket(const std::string& ticket) {
   ensure_token(ticket);
   Db db(connection_string_);
   const auto r=db.query(R"SQL(
     WITH consumed AS (
-      DELETE FROM ws_tickets WHERE token_hash=$1 AND expires_at>now() RETURNING room_id
+      DELETE FROM ws_tickets WHERE token_hash=$1 AND expires_at>now()
+      RETURNING room_id,user_id
     )
-    SELECT r.room_code FROM rooms r JOIN consumed c ON c.room_id=r.id
+    SELECT r.room_code,t.id::text AS team_id
+    FROM rooms r JOIN consumed c ON c.room_id=r.id
+    JOIN teams t ON t.room_id=r.id AND t.owner_user_id=c.user_id
   )SQL",{digest(ticket)});
   if(PQntuples(r.get())!=1)throw ApiError(401,"invalid_ticket","WebSocket ticket expired or used");
-  return field(r,0,"room_code");
+  return {field(r,0,"room_code"),field(r,0,"team_id")};
 }
 } // namespace auctionmesh

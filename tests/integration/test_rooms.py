@@ -24,13 +24,13 @@ def call(method, path, body=None, token=None):
         return exc.code, json.loads(exc.read())
 
 class WS:
-    def __init__(self, ticket):
-        self.sock = socket.create_connection(("127.0.0.1", 8080), timeout=5)
+    def __init__(self, ticket, port=8080):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.sock.settimeout(6)
         key = base64.b64encode(os.urandom(16)).decode()
         handshake = "\r\n".join([
             "GET /ws?ticket=" + ticket + " HTTP/1.1",
-            "Host: 127.0.0.1:8080",
+            "Host: 127.0.0.1:" + str(port),
             "Connection: Upgrade",
             "Upgrade: websocket",
             "Sec-WebSocket-Version: 13",

@@ -51,6 +51,8 @@ export function useAuctionRoom(){
   let cancelled=false;
   let attempts=0;
   let retryTimer:ReturnType<typeof setTimeout>|undefined;
+  let heartbeat:ReturnType<typeof setInterval>|undefined;
+  let reconciliation:ReturnType<typeof setInterval>|undefined;
   const open=async()=>{
    if(cancelled)return;
    try{
@@ -66,6 +68,11 @@ export function useAuctionRoom(){
     ws.onopen=()=>{
      if(cancelled)return;
      attempts=0;
+     ws.send("ping");
+     if(heartbeat)clearInterval(heartbeat);
+     heartbeat=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send("ping")},15000);
+     if(reconciliation)clearInterval(reconciliation);
+     reconciliation=setInterval(()=>{void refresh(session).catch(()=>{})},20000);
      setConnection("connected");
      setError("");
     };
@@ -74,13 +81,15 @@ export function useAuctionRoom(){
      try{
       const message=JSON.parse(event.data) as {type:string;data:Snapshot};
       if(message.type!=="snapshot")return;
-      setSnapshot(previous=>({
+      setSnapshot(previous=>(!previous || message.data.version>=previous.version)?{
        ...message.data,
        me:previous?.me
-      }));
+      }:previous);
      }catch{/* Drop malformed frames rather than losing the room. */}
     };
     ws.onclose=()=>{
+     if(heartbeat)clearInterval(heartbeat);
+     if(reconciliation)clearInterval(reconciliation);
      if(cancelled)return;
      setConnection("reconnecting");
      retryTimer=setTimeout(()=>{void open()},Math.min(12000,1000*2**Math.min(attempts++,4)));
@@ -104,6 +113,8 @@ export function useAuctionRoom(){
   return()=>{
    cancelled=true;
    if(retryTimer)clearTimeout(retryTimer);
+   if(heartbeat)clearInterval(heartbeat);
+   if(reconciliation)clearInterval(reconciliation);
    socketRef.current?.close();
    socketRef.current=null;
   };
@@ -142,7 +153,8 @@ export function useAuctionRoom(){
   if(!current)return false;
   setBusy(true);setError("");
   try{
-   await api("/rooms/"+current.roomCode+"/"+action,current.token,body);
+   await api("/rooms/"+current.roomCode+"/"+action,current.token,body,
+     action==="bid"&&typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"?crypto.randomUUID():undefined);
    await refresh(current);
    const message={
     nominate:"Player nominated. Bidding is open.",

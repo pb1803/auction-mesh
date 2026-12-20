@@ -13,7 +13,7 @@ export type RoomSession={
 };
 export type Snapshot={
  roomCode:string;phase:Phase;version:number;
- activePlayerId:string|null;leaderTeamId:string|null;leadingBid:number;
+ activePlayerId:string|null;leaderTeamId:string|null;leadingBid:number;lotDeadline:string|null;
  teams:Team[];players:Player[];events:AuctionEvent[];
  me?:{teamId:string;isHost:boolean;displayName:string};
 };

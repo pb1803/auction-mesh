@@ -1,4 +1,4 @@
-# Local development only. Change these demonstration DB credentials for shared environments.
+# Local Redis is optional at runtime, but enabled in this reproducible development stack.
 services:
   db:
     image: postgres:17-alpine
@@ -17,6 +17,15 @@ services:
       - auctionmesh_pg:/var/lib/postgresql/data
       - ./database/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ./database/002_sessions.sql:/docker-entrypoint-initdb.d/002_sessions.sql:ro
+      - ./database/003_redis_coordination.sql:/docker-entrypoint-initdb.d/003_redis_coordination.sql:ro
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server","--save","","--appendonly","no","--maxmemory","96mb","--maxmemory-policy","allkeys-lru"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
   api:
     build:
       context: .
@@ -24,11 +33,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://auctionmesh:local_dev_only@db:5432/auctionmesh
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
       APP_ORIGIN: http://localhost:3000
       AUCTIONMESH_BIND: 0.0.0.0
-      PORT: 8080
+      AUCTION_LOT_SECONDS: "60"
+      PORT: "8080"
     ports:
       - "8080:8080"
   web:
