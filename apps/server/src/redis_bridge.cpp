@@ -192,7 +192,8 @@ void RedisBridge::listen(){
   if(!r || r->type==REDIS_REPLY_ERROR){
    std::this_thread::sleep_for(std::chrono::seconds(1));continue;
   }
-  while(!stopping_){
+  bool io_broken=false;
+  while(!stopping_ && !io_broken){
    // Poll a dedicated subscriber socket. Do not reconnect on idle timeouts:
    // doing so would randomly miss inter-instance notifications.
    fd_set readable;
