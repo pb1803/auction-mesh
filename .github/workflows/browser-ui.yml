@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - apps/web/tests/ui-smoke.mjs
+      - apps/web/src/hooks/**
+      - apps/web/src/components/auction/**
+      - apps/web/src/lib/**
+      - apps/web/src/app/**
 permissions:
   contents: read
 jobs:

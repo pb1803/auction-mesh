@@ -17,10 +17,11 @@ BASE=os.environ.get("AUCTIONMESH_PUBLIC_URL","https://auction-mesh.vercel.app").
 WS_HOST=os.environ.get("AUCTIONMESH_WS_HOST","auctionmesh-api-pb1803.onrender.com")
 ORIGIN=BASE
 
-def http(method,path,body=None,token=None,timeout=65):
+def http(method,path,body=None,token=None,timeout=65,extra_headers=None):
     headers={"Content-Type":"application/json","Accept":"application/json"}
     if token:
         headers["Authorization"]="Bearer "+token
+    headers.update(extra_headers or {})
     request=urllib.request.Request(
         BASE+path,
         data=json.dumps(body).encode() if body is not None else None,
@@ -132,6 +133,7 @@ def main():
     assert len(room["players"])==12
     assert len(room["teams"])==2
     assert room["me"]["isHost"] is True
+    assert room.get("lotDeadline") is None
     selected=room["players"][0]
 
     s,denied=http("POST",route+"/nominate",{"playerId":selected["id"]},guest["token"])
@@ -146,13 +148,24 @@ def main():
         for client in sockets:
             initial=client.receive()
             assert initial["roomCode"]==code
+        s,presence=http("GET",route+"/presence",token=host["token"])
+        expect(s,presence,200)
+        assert presence["source"]=="redis",presence
+        assert set(presence["onlineTeamIds"])=={host["teamId"],guest["teamId"]},presence
         s,nomination=http("POST",route+"/nominate",{"playerId":selected["id"]},host["token"])
         expect(s,nomination,200)
         for client in sockets:
             update=client.receive()
             assert update["activePlayerId"]==selected["id"]
-        s,accepted=http("POST",route+"/bid",{"amount":selected["basePrice"]},guest["token"])
+            assert update.get("lotDeadline"),"Missing persisted auction deadline"
+        request_key="production-smoke-bid-1"
+        s,accepted=http("POST",route+"/bid",{"amount":selected["basePrice"]},guest["token"],
+                        extra_headers={"Idempotency-Key":request_key})
         expect(s,accepted,200)
+        s,replay=http("POST",route+"/bid",{"amount":selected["basePrice"]},guest["token"],
+                      extra_headers={"Idempotency-Key":request_key})
+        expect(s,replay,200)
+        assert replay.get("replayed") is True and replay["version"]==accepted["version"]
         for client in sockets:
             update=client.receive()
             assert update["leaderTeamId"]==guest["teamId"]
@@ -177,7 +190,11 @@ def main():
     s,strategy=http("GET",route+"/recommendations",token=guest["token"])
     expect(s,strategy,200)
     assert "feasible" in strategy
-    print("PASS: host / guest auth, room creation, secure WSS fanout, bid, atomic sale, replay and C++ optimizer")
+    s,board=http("GET",route+"/leaderboard",token=guest["token"])
+    expect(s,board,200)
+    assert board["version"]==final["version"]
+    assert board["standings"][0]["teamId"]==guest["teamId"]
+    print("PASS: hosted Redis presence, SQL deadline, idempotent bids, WSS fanout, sale and cached leaderboard")
     print("Production smoke completed. Test data is isolated in its own room.")
 
 if __name__=="__main__":
