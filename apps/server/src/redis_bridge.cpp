@@ -10,6 +10,7 @@
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <sys/select.h>
 #include <unordered_map>
 
 namespace auctionmesh {
@@ -42,6 +43,10 @@ int env_port(){
   if(!env || !*env)return 6379;
   try {const auto port=std::stoi(env);if(port>0&&port<=65535)return port;}catch(...){}
   return 6379;
+}
+std::int64_t monotonic_ms(){
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 std::string room_key(const std::string& prefix,const std::string& code) {
   return "auctionmesh:v1:"+prefix+":"+code;
@@ -93,14 +98,21 @@ RedisBridge::Reply RedisBridge::command(const std::vector<std::string>& args) co
  };
  thread_local ThreadState state;
  auto& context=state.handles[this];
- if(!context || context->err)context.reset(connect());
- if(!context)return Reply(nullptr);
+ if(!context || context->err){
+  if(monotonic_ms()<redis_retry_after_ms_.load())return Reply(nullptr);
+  context.reset(connect());
+ }
+ if(!context){
+  redis_retry_after_ms_=monotonic_ms()+1500;
+  return Reply(nullptr);
+ }
  std::vector<const char*> argv;std::vector<std::size_t> lengths;
  for(const auto& a:args){argv.push_back(a.data());lengths.push_back(a.size());}
  Reply answer(redisCommandArgv(context.get(),static_cast<int>(args.size()),argv.data(),lengths.data()));
  auto* reply=static_cast<redisReply*>(answer.get());
  if(!reply || reply->type==REDIS_REPLY_ERROR || context->err){
   context.reset();
+  redis_retry_after_ms_=monotonic_ms()+1500;
   return Reply(nullptr);
  }
  return answer;
@@ -181,12 +193,24 @@ void RedisBridge::listen(){
    std::this_thread::sleep_for(std::chrono::seconds(1));continue;
   }
   while(!stopping_){
-   void* ptr=nullptr;
-   if(redisGetReply(conn.get(),&ptr)!=REDIS_OK){
-    if(ptr)freeReplyObject(ptr);
-    break; // missed notifications recover via versioned PostgreSQL snapshots
-   }
-   Reply reply(ptr);
+   // Poll a dedicated subscriber socket. Do not reconnect on idle timeouts:
+   // doing so would randomly miss inter-instance notifications.
+   fd_set readable;
+   FD_ZERO(&readable);
+   FD_SET(conn->fd,&readable);
+   timeval poll_timeout{0,300000};
+   const int available=select(conn->fd+1,&readable,nullptr,nullptr,&poll_timeout);
+   if(available==0)continue;
+   if(available<0 || redisBufferRead(conn.get())!=REDIS_OK)break;
+   while(!stopping_){
+    void* ptr=nullptr;
+    if(redisGetReplyFromReader(conn.get(),&ptr)!=REDIS_OK){
+      if(ptr)freeReplyObject(ptr);
+      io_broken=true;
+      break;
+    }
+    if(!ptr)break;
+    Reply reply(ptr);
    const auto* message=static_cast<redisReply*>(reply.get());
    if(!message || message->type!=REDIS_REPLY_ARRAY || message->elements!=3)continue;
    if(!message->element[0] || message->element[0]->type!=REDIS_REPLY_STRING ||
@@ -204,6 +228,7 @@ void RedisBridge::listen(){
    }catch(const std::exception& e){
     std::cerr<<"Redis notification ignored: "<<e.what()<<'\n';
    }
+   } // Drain all complete messages from the current read buffer.
   }
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
  }

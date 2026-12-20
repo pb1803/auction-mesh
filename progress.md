@@ -1,36 +1,41 @@
-# AuctionMesh — development status (2026-12-17)
+# DraftArena / AuctionMesh — engineering status
 
-## Verified working
-- [x] C++20 auction engine, validator and exact branch-and-bound optimizer unit tests.
-- [x] Native Drogon room API, one-use WebSocket tickets, guest/host membership.
-- [x] PostgreSQL transactions on Neon, persistent budgets, sold players and event versions.
-- [x] Eight-way simultaneous-bid integration test: exactly one accepted bidder.
-- [x] Live WebSocket fanout test for teams joining, nominations, bids and settlement.
-- [x] Process-restart test verifies persistent room, roster and event state.
-- [x] Render Free Docker deployment marked live (service auctionmesh-api-pb1803).
-- [x] Vercel production frontend ready at https://auction-mesh.vercel.app.
-- [x] Vercel /api/health and /api/ready both returned HTTP 200, including Neon connection.
-- [x] Hosted production smoke successfully created room, joined guest, received WSS snapshots, placed bid, closed sale and retrieved optimizer.
-- [x] Responsive v2 frontend: Tailwind v4, Radix components, Sonner, Recharts and branded light/indigo/orange theme.
-- [x] Live/final roster strength ranking, best-value acquisition, results sharing and CSV export.
-- [x] Frontend TypeScript and Next.js production build passed.
-- [x] GitHub four-job CI green on latest verified code in run 50075872823.
-- [x] Chromium automated browser acceptance passed in run 50075872866: two participants, desktop and 390px responsive, nominated player, live bid, settlement, analytics, final results and dark mode.
-- [x] Nine browser screenshots downloaded and visually inspected; remaining tablet and mobile Safari checks are manual.
+Updated: 2026-12-20
 
-## Verified tool references
-- Current four-job CI: https://github.com/pb1803/auction-mesh/actions/runs/50075872823
-- Desktop/mobile responsive Chromium acceptance: https://github.com/pb1803/auction-mesh/actions/runs/50075872866
-- Hosted public flow: https://github.com/pb1803/auction-mesh/actions/runs/50073302145
+## Implemented and CI verified
+- PostgreSQL-authoritative C++20 Drogon backend, authenticated room access, simultaneous bidding, atomic budget/player settlement, ordered room events and exactly one owner per sold player.
+- Exact C++20 branch-and-bound squad optimizer, React/Next.js frontend, responsive light indigo/orange design, WebSockets and analytics.
+- Hosted Vercel → Render → Neon HTTPS/WSS end-to-end smoke test previously passed.
+- New RedisBridge optional hiredis backend coordination: version-checked 15s room cache, version-checked leaderboard, inter-instance Redis Pub/Sub (after PostgreSQL commit), 45s participant presence, Lua-based limits with local fallback.
+- Persisted absolute lot expiry and automatic SQL-locked settlement; PostgreSQL idempotency keys for duplicate bid retries.
+- New migration 003 applied successfully to Neon auctionmesh database.
+- Local Compose brings up PostgreSQL+Redis+C++ API+Next.js; no existing database wipe.
+- CI run 50597364842: all C++ engine, frontend, server integration and production Docker jobs PASSED.
+- Multi-process integration verifies 8 simultaneous competitors, 2 Redis-connected servers, Redis-unreachable third server, duplicate bids, leaderboards, presence, expiries, shared limits, restart persistence and WSS fanout.
+- Bounded before/after CI benchmark 50597503493 passed and saved machine-readable results. See below.
 
-## Known limitations
-- Guest identity lasts for a browser session; no account recovery.
-- Host manually closes lots; no server-authoritative countdown.
-- Players are fictional and pool is initially seeded; no custom CSV import.
-- In-memory per-IP limiter, not central rate limiting.
-- Single-instance WSS fanout only, not cross-replica.
-- Standalone C++ rule engine isn't yet the only production rule source.
-- Browser screenshots at desktop and phone-width Chromium are verified; keyboard/accessibility, tablet, and real Android/iOS mobile Safari QA remain.
-- Deeper security, throughput, backup/restore, monitoring and benchmarking remain.
+## Benchmark (one local GitHub Actions run; preliminary, not production figures)
+| Operation | Previous PostgreSQL-only | Redis-enabled |
+|---|---:|---:|
+| Snapshot GET p50 | 50.184 ms | 41.45 ms |
+| Snapshot GET p95 | 141.898 ms | 135.901 ms |
+| Snapshot GET throughput | 189.99 req/s | 198.34 req/s |
+| Accepted bid p50 | 19.904 ms | 21.944 ms |
+| Accepted bid p95 | 106.281 ms | 65.019 ms |
+| Sequential accepted-bid throughput | 35.67 req/s | 34.44 req/s |
 
-See [CHECKLIST.md](CHECKLIST.md) for remaining work, [docs/ui-design-system.md](docs/ui-design-system.md) for frontend implementation and [plan.md](plan.md) for milestones.
+Workload: 240 authenticated GET requests at 12 workers, plus 30 sequential accepted bids, two contending equal-price bids, budget consistency assertions. Results are from **one** run; p50 bid latency worsened, so do not claim universal latency improvement.
+
+## Production configuration
+- Frontend stays Vercel, C++ service stays Render, authoritative database stays Neon.
+- Migration 003 applied, backward compatible with earlier server versions.
+- No hosted Redis endpoint has been provisioned or configured; Render continues PostgreSQL-only mode safely.
+- Local + CI Redis integrations are real, compiled and exercised, not just dependencies.
+
+## Remaining priorities
+- Secure hosted Redis (private network / TLS support); verify multi-instance production with live WSS.
+- Connection pooling, stronger benchmark repeatability, rate-limit proxy identity handling and operational metrics.
+- User account recovery, custom player pools, configurable auction/timer controls, enhanced client QA.
+- Standalone C++ engine and persistent SQL rule consolidation.
+
+Source of truth: [CHECKLIST.md](CHECKLIST.md), [docs/redis.md](docs/redis.md), [docs/architecture.md](docs/architecture.md).

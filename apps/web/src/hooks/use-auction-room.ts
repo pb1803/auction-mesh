@@ -16,6 +16,7 @@ export function useAuctionRoom(){
  const [error,setError]=useState("");
  const [strategy,setStrategy]=useState<OptimizerResult|null>(null);
  const [strategyBusy,setStrategyBusy]=useState(false);
+ const [onlineTeams,setOnlineTeams]=useState<string[]>([]);
  const socketRef=useRef<WebSocket|null>(null);
  const sessionRef=useRef<RoomSession|null>(null);
 
@@ -40,7 +41,7 @@ export function useAuctionRoom(){
   if(!active)return null;
   const data=await api<Snapshot>("/rooms/"+active.roomCode,active.token);
   if(active.token===sessionRef.current?.token){
-   setSnapshot(data);
+   setSnapshot(previous=>(!previous||data.version>=previous.version)?data:previous);
    setError("");
   }
   return data;
@@ -120,6 +121,20 @@ export function useAuctionRoom(){
   };
  },[session,refresh]);
 
+ useEffect(()=>{
+  if(!session)return;
+  let cancelled=false;
+  const poll=async()=>{
+   try{
+    const data=await api<{onlineTeamIds:string[]}>("/rooms/"+session.roomCode+"/presence",session.token);
+    if(!cancelled && Array.isArray(data.onlineTeamIds))setOnlineTeams(data.onlineTeamIds);
+   }catch{/* Presence is advisory; losing it must not interrupt bidding. */}
+  };
+  void poll();
+  const id=setInterval(()=>{void poll()},15000);
+  return()=>{cancelled=true;clearInterval(id)};
+ },[session]);
+
  const enter=useCallback(async(args:{
   mode:"create"|"join";displayName:string;teamName:string;roomCode?:string;
  })=>{
@@ -133,6 +148,7 @@ export function useAuctionRoom(){
    sessionRef.current=room;
    setSnapshot(null);
    setStrategy(null);
+   setOnlineTeams([]);
    setConnection("connecting");
    setSession(room);
    toast.success(args.mode==="create"?"Auction room created":"You're in the auction!");
@@ -193,10 +209,11 @@ export function useAuctionRoom(){
   setSession(null);
   setSnapshot(null);
   setStrategy(null);
+  setOnlineTeams([]);
   setError("");
   setConnection("connecting");
  },[]);
 
  return {ready,session,snapshot,connection,busy,error,strategy,strategyBusy,
-  enter,act,optimize,refresh,leave,setError};
+  enter,act,optimize,refresh,leave,setError,onlineTeams};
 }

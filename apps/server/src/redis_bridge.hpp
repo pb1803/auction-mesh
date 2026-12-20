@@ -48,6 +48,7 @@ private:
   int port_{6379};
   bool enabled_{false};
   std::atomic<bool> stopping_{false};
+  mutable std::atomic<std::int64_t> redis_retry_after_ms_{0};
   std::thread subscriber_;
   EventCallback on_event_;
 };

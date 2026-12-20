@@ -94,3 +94,28 @@ The auction uses fictional players and virtual credits only; no betting, actual 
 - [x] [Browser UI suite](https://github.com/pb1803/auction-mesh/actions/runs/50075872866) — desktop and 390px responsive Chromium, room entry, host nomination, guest bidding, settlement, analytics, results and dark mode. Nine screenshot artifacts are attached to the run.
 - [x] [Latest four-job CI](https://github.com/pb1803/auction-mesh/actions/runs/50075872823) — C++ engine, server integration, frontend production build and Docker smoke all green.
 - [x] [Hosted production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50073302145) — public Vercel/Render/Neon HTTPS and WSS end-to-end tests green.
+
+
+## Phase F — Redis coordination and reliability (2026-12-20)
+- [x] Inspect existing GitHub monorepo and preserve working C++/PostgreSQL/Next.js implementation.
+- [x] Add optional C++ hiredis coordination abstraction with server-only environment configuration.
+- [x] Implement version-checked, monotonic, TTL-backed room snapshot caching.
+- [x] Cache read-heavy leaderboards with the same PostgreSQL version guard.
+- [x] Implement Redis Pub/Sub post-commit notices to multiple C++ WebSocket instances.
+- [x] Add expiring online presence keys and authenticated live presence endpoint.
+- [x] Add Redis Lua-atomic rate limiting with conservative local fallback on outage.
+- [x] Add PostgreSQL-driven absolute lot deadlines and automatic exactly-once settlement.
+- [x] Add bid idempotency keys persisted atomically with successful bids.
+- [x] Add required indexes and additive database migration 003.
+- [x] Verify two C++ backend instances, WebSocket fanout, Redis outages, and versioned state recovery.
+- [x] Verify rate limits, participant presence, expiry, duplicate submissions and budget conservation.
+- [x] Add reproducible before/after synthetic latency and throughput benchmarks; retain raw data artifacts.
+- [x] Preserve light/indigo/orange frontend and add countdown and reconnect reconciliation.
+- [x] Update architecture, Redis failure contract, API/setup docs and verified resume bullets.
+- [ ] Provision a **private, secured** production Redis endpoint (not yet connected to Render).
+- [ ] Add native Redis TLS if the chosen provider is TLS-only.
+- [ ] Benchmark under several runs with varying concurrency, host cold-starts and load patterns.
+- [ ] Introduce PostgreSQL connection pooling and measured SQL query improvements.
+- [ ] Support configurable auction durations and host pause/resume.
+- [ ] Extend security, frontend accessibility and cross-browser tests.
+- [ ] Unify standalone C++ rule engine and transactional SQL-backed runtime validations.

@@ -18,7 +18,7 @@ const SWATCHES=[
 export function TeamIdentity({team,index=0,size="md"}:{team:Team;index?:number;size?:"md"|"lg"}){
  return <span className={"inline-flex shrink-0 items-center justify-center rounded-xl font-display font-extrabold "+(size==="lg"?"size-14 text-lg":"size-10 text-sm")+" "+SWATCHES[index%SWATCHES.length]}>{initials(team.name)}</span>;
 }
-export function FranchiseStandings({snapshot,me,onViewAll}:{snapshot:Snapshot;me?:string;onViewAll?:()=>void}){
+export function FranchiseStandings({snapshot,me,onViewAll,onlineTeams=[]}:{snapshot:Snapshot;me?:string;onViewAll?:()=>void;onlineTeams?:string[]}){
  return <Card className="min-w-0">
   <CardHeader className="flex flex-row items-center justify-between">
    <div><p className="label-kicker">LEAGUE OVERVIEW</p><CardTitle className="mt-2">Franchise standings</CardTitle></div>
@@ -28,7 +28,8 @@ export function FranchiseStandings({snapshot,me,onViewAll}:{snapshot:Snapshot;me
    {snapshot.teams.map((team,index)=><div key={team.id} className="group flex items-center gap-3 rounded-xl border border-transparent px-2.5 py-3 transition-colors hover:border-border hover:bg-muted/50">
     <TeamIdentity team={team} index={index}/>
     <div className="min-w-0 flex-1"><div className="flex items-center gap-2">
-     <p className="truncate text-xs font-bold">{team.name}</p>
+     <p className="flex min-w-0 items-center gap-2 truncate text-xs font-bold">{team.name}
+     {onlineTeams.includes(team.id)&&<span aria-label="Online" title="Recently active" className="size-1.5 shrink-0 rounded-full bg-[#7463f3]"/>}</p>
      {team.id===me&&<span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[9px] font-extrabold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200">YOU</span>}
     </div>
      <p className="mt-1 text-[11px] text-muted-foreground">{team.playerIds.length} / 11 rostered</p>
@@ -41,7 +42,7 @@ export function FranchiseStandings({snapshot,me,onViewAll}:{snapshot:Snapshot;me
   </CardContent>
  </Card>;
 }
-export function FranchiseGrid({snapshot,me}:{snapshot:Snapshot;me?:string}){
+export function FranchiseGrid({snapshot,me,onlineTeams=[]}:{snapshot:Snapshot;me?:string;onlineTeams?:string[]}){
  return <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
   {snapshot.teams.map((team,index)=>{
    const owned=snapshot.players.filter(p=>p.teamId===team.id);
@@ -51,7 +52,7 @@ export function FranchiseGrid({snapshot,me}:{snapshot:Snapshot;me?:string}){
     <div className="h-1 w-full bg-gradient-to-r from-[#7365e7] via-[#a7a1fb] to-[#ff896b]"/>
     <CardHeader className="flex flex-row items-center gap-3">
      <TeamIdentity team={team} index={index} size="lg"/>
-     <div className="min-w-0"><CardTitle className="truncate">{team.name}</CardTitle><p className="mt-1 text-[11px] text-muted-foreground">{team.id===me?"Your franchise":"Competing franchise"}</p></div>
+     <div className="min-w-0"><CardTitle className="truncate">{team.name}</CardTitle><p className="mt-1 text-[11px] text-muted-foreground">{team.id===me?"Your franchise":"Competing franchise"} · {onlineTeams.includes(team.id)?"Online":"Not recently active"}</p></div>
      {team.id===me&&<Badge className="ml-auto">YOU</Badge>}
     </CardHeader>
     <CardContent>

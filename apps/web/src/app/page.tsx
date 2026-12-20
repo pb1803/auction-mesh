@@ -25,7 +25,7 @@ export default function Home(){
  const room=useAuctionRoom();
  const [view,setView]=useState<View>("overview");
  const [inviteOpen,setInviteOpen]=useState(false);
- const {ready,session,snapshot,connection,busy,error,enter,act,optimize,refresh,leave,strategy,strategyBusy}=room;
+ const {ready,session,snapshot,connection,busy,error,enter,act,optimize,refresh,leave,strategy,strategyBusy,onlineTeams}=room;
  const myTeam=useMemo(()=>snapshot?.teams.find(team=>team.id===snapshot.me?.teamId),[snapshot]);
  const isHost=Boolean(snapshot?.me?.isHost);
  const current=snapshot?.players.find(p=>p.id===snapshot.activePlayerId);
@@ -74,14 +74,14 @@ export default function Home(){
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
      <DashboardMetric label="MY CREDITS" value={credits(myTeam?.budget??0)} caption={credits(spend)+" used out of 1,000"} icon={<Wallet size={19}/>} color="violet" />
      <DashboardMetric label="SQUAD BUILT" value={playersWon+" / 11"} caption="Players acquired" icon={<Users size={19}/>} color="blue" />
-     <DashboardMetric label="LIVE FRANCHISES" value={String(snapshot.teams.length).padStart(2,"0")} caption="Out of 8 possible teams" icon={<Trophy size={19}/>} color="orange" />
+     <DashboardMetric label="FRANCHISES JOINED" value={String(snapshot.teams.length).padStart(2,"0")} caption={onlineTeams.length+" recently online · 8 max"} icon={<Trophy size={19}/>} color="orange" />
      <DashboardMetric label="BIDS RECORDED" value={String(totalBid).padStart(2,"0")} caption={"Event version "+snapshot.version} icon={<Activity size={19}/>} color="violet" />
     </div>
 
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,.8fr)]">
      <AuctionStage snapshot={snapshot} myTeam={myTeam} isHost={isHost} busy={busy}
       onBid={amount=>act("bid",{amount})} onClose={()=>act("close")} onFinish={()=>act("finish")} onBrowse={()=>navigate("players")} onInvite={openInvite}/>
-     <FranchiseStandings snapshot={snapshot} me={myTeam?.id} onViewAll={()=>navigate("franchises")}/>
+     <FranchiseStandings snapshot={snapshot} me={myTeam?.id} onlineTeams={onlineTeams} onViewAll={()=>navigate("franchises")}/>
     </div>
 
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,.8fr)_minmax(0,1.65fr)]">
@@ -104,7 +104,7 @@ export default function Home(){
      <DashboardMetric label="PLAYERS SOLD" value={String(snapshot.players.filter(p=>p.sold).length)} caption={settled+" auctioned lots"} icon={<Trophy size={18}/>} color="orange"/>
      <DashboardMetric label="TOTAL CREDITS IN PLAY" value={credits(snapshot.teams.reduce((sum,t)=>sum+t.budget,0))} caption="Available across all franchises" icon={<Wallet size={18}/>} color="blue"/>
     </div>
-    <FranchiseGrid snapshot={snapshot} me={myTeam?.id}/>
+    <FranchiseGrid snapshot={snapshot} me={myTeam?.id} onlineTeams={onlineTeams}/>
    </>}
 
    {view==="analytics"&&<>

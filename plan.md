@@ -48,3 +48,20 @@ A polished, demonstrable private cricket-style multiplayer auction (no real mone
 Use the same auction rule code in both standalone \`packages/engine\` and SQL-backed server; add a server-owned timer instead of trusting browser clocks; implement persisted host recovery; introduce controlled load testing and metrics. Maintain the free hosting budget and avoid real-money functionality.
 
 For implementation granularity see [CHECKLIST.md](CHECKLIST.md).
+
+
+## 2026-12-20: Redis/reliability milestones
+- [x] Add a separate optional RedisBridge C++ infrastructure adapter.
+- [x] PostgreSQL-version-validated snapshot and leaderboard caches.
+- [x] Multi-instance committed room notifications using Redis Pub/Sub.
+- [x] Socket heartbeat presence with expiring keys.
+- [x] Bid and sensitive-route rate limiting with a local outage fallback.
+- [x] Persisted SQL-backed lot deadlines and exactly-once auto settlement.
+- [x] Transactional idempotency claims on accepted bids.
+- [x] Third additive migration, indexes, multi-node/Redis-failure CI tests.
+- [x] Reproducible baseline-vs-Redis performance workload with raw artifacts.
+- [ ] Configure protected production Redis and verify multiple Render instances.
+- [ ] Pool PostgreSQL connections and benchmark before/after changes.
+- [ ] Add native Redis TLS, stronger observability and security/soak testing.
+
+See [CHECKLIST.md](CHECKLIST.md) for the detailed master backlog and [docs/redis.md](docs/redis.md) for consistency invariants.

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - tests/load/**
+      - apps/server/src/redis_bridge.cpp
+      - apps/server/src/redis_bridge.hpp
       - .github/workflows/backend-benchmark.yml
 permissions:
   contents: read

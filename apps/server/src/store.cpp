@@ -312,10 +312,10 @@ Json::Value Store::join_room(const std::string& raw,const std::string& name,cons
            {tid,room,uid,team_name});
   db.query("INSERT INTO member_sessions(token_hash,room_id,user_id) VALUES ($1,$2,$3)",
            {digest(token),room,uid});
-  append(db,room,"team_joined",tid,"",0);
+  const auto version=append(db,room,"team_joined",tid,"",0);
   db.query("COMMIT");
   Json::Value result;result["roomCode"]=code;result["token"]=token;
-  result["teamId"]=tid;result["isHost"]=false;
+  result["teamId"]=tid;result["isHost"]=false;result["version"]=Json::UInt64(version);
   return result;
 }
 Json::Value Store::snapshot(const std::string& raw,const std::string& token) const {
@@ -583,6 +583,10 @@ Json::Value Store::bid(const std::string& raw,const std::string& token,std::int6
   const auto required=leader.empty()?number(p,0,"base_price"):current+kIncrement;
   if(amount<required)throw ApiError(409,"bid_too_low","Minimum bid is "+std::to_string(required));
   if(amount>budget)throw ApiError(409,"insufficient_budget","Not enough remaining credits");
+  // Check the authoritative database clock again immediately before admitting a bid.
+  const auto deadline=db.query("SELECT lot_deadline>clock_timestamp() AS open FROM rooms WHERE id=$1",{a.room});
+  if(field(deadline,0,"open")!="t")
+    throw ApiError(409,"lot_expired","Bidding window is closed");
   db.query("INSERT INTO bids(room_id,player_id,team_id,amount) VALUES ($1,$2,$3,$4)",
            {a.room,player,a.team,std::to_string(amount)});
   db.query("UPDATE rooms SET leader_team_id=$2::uuid,leading_bid=$3::bigint WHERE id=$1",

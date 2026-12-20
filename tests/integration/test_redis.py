@@ -62,6 +62,10 @@ def main():
         p=check(request(TWO,"GET",route+"/presence",token=guest["token"]),200)
         assert set(p["onlineTeamIds"])=={host["teamId"],guest["teamId"]},p
         status=check(request(ONE,"GET",route,token=host["token"]),200)
+        # Prime the Redis leaderboard cache before any bids; later SQL versions
+        # must force the result to be rebuilt instead of returning stale standings.
+        old_board=check(request(ONE,"GET",route+"/leaderboard",token=host["token"]),200)
+        assert old_board["version"]==status["version"]
         player=next(x for x in status["players"] if x["basePrice"]==100)
         check(request(ONE,"POST",route+"/nominate",{"playerId":player["id"]},host["token"]),200)
         for ws in sockets:wait_snapshot(ws,"activePlayerId",player["id"])
@@ -81,7 +85,15 @@ def main():
         assert next(x for x in persisted["teams"] if x["id"]==guest["teamId"])["budget"]==900
         board=check(request(ONE,"GET",route+"/leaderboard",token=host["token"]),200)
         assert board["version"]==persisted["version"] and board["standings"][0]["teamId"]==guest["teamId"],board
-        print("PASS two-instance Pub/Sub, presence, versioned leaderboard, idempotency, sale consistency")
+        assert board["version"]>old_board["version"]  # stale Redis cache invalidated via version
+        # A dropped WebSocket can reconnect with a new single-use ticket and read PostgreSQL.
+        sockets[1].close()
+        fresh=check(request(TWO,"POST",route+"/ws-ticket",{},guest["token"]),200)
+        sockets[1]=WS(fresh["ticket"],port=8081)
+        reconnected=sockets[1].receive()
+        assert reconnected["type"]=="snapshot"
+        assert reconnected["data"]["version"]==persisted["version"]
+        print("PASS two-instance Pub/Sub, presence, version-guarded cache, idempotency, reconnect, sale consistency")
     finally:
         for ws in sockets:ws.close()
     # The second node uses a five-second deadline; any instance may expire the lot,

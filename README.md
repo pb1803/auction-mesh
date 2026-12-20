@@ -79,3 +79,32 @@ See [CHECKLIST.md](CHECKLIST.md) for a prioritized, complete master checklist. H
 
 ## Free hosting notes
 Render Free may suspend idle instances, so reconnecting clients can see a cold start; Neon has resource/compute quotas; Vercel Hobby is suitable for this personal portfolio application. These are not paid production uptime guarantees.
+
+
+## Redis & PostgreSQL upgrade (December 2026)
+Redis is an optional coordination layer, **not** the source of auction truth.
+
+| Responsibility | PostgreSQL | Redis |
+|---|---|---|
+| Accepted bids, winners, budgets, sessions | **Authoritative** SQL transaction + row lock | Never authoritative |
+| Current player, deadline, live room view | Authoritative and versioned | 15s version-checked snapshot cache |
+| Leaderboard | Deterministic from persisted players | 15s version-checked cache |
+| Cross-instance WebSockets | Durable room_events and reconnect snapshots | Best-effort Pub/Sub notice after commit |
+| Participant presence | Verified room membership | 45s heartbeat TTL |
+| Request throttling | Final auth and validity checks | Lua-atomic 60s counters; local fallback |
+
+The server now stores an absolute SQL \`lot_deadline\`, expires lots automatically under a PostgreSQL lock and accepts optional \`Idempotency-Key\` headers for safe bid retries. Browser clients reconcile PostgreSQL state on reconnect, ignore older WebSocket versions and refresh presence every 15 seconds.
+
+**Run with Redis for free locally:** \`docker compose up --build\` starts PostgreSQL, Redis, the C++ API and Next.js. Existing Docker database volumes require the additive migration:
+\`\`\`bash
+docker compose exec -T db psql -U auctionmesh -d auctionmesh < database/003_redis_coordination.sql
+\`\`\`
+No existing working files or production data need to be reset.
+
+**Production status:** Vercel + Render + Neon continues to run in PostgreSQL-only compatibility mode until a secure private Redis service is connected to Render. Do not connect a public plaintext Redis endpoint; this initial hiredis integration uses trusted TCP, not native Redis TLS.
+
+**Engineering details:** [Architecture](docs/architecture.md) · [Redis failure model](docs/redis.md) · [API & idempotency](docs/api.md) · [Local setup](docs/development.md) · [Resume bullets](docs/resume-achievements.md)
+
+**Verification:** [First complete Redis integration CI](https://github.com/pb1803/auction-mesh/actions/runs/50597364842) · [Before/after benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597503493)
+
+The first bounded local benchmark (one CI run, not a production performance claim) observed snapshot GET median **50.18 → 41.45 ms**, p95 **141.90 → 135.90 ms**, throughput **189.99 → 198.34 req/s**. Sequential accepted-bid median was **19.90 → 21.94 ms** (slower) while p95 was **106.28 → 65.02 ms** (lower). View raw artifacts before using figures in a resume.
