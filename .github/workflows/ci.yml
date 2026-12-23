@@ -15,6 +15,17 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+      - name: Export deterministic optimizer evaluation cases
+        run: |
+          mkdir -p evals/results
+          ./build/packages/engine/optimizer_evaluation > evals/results/optimizer-100-cases.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optimizer-100-case-results
+          path: evals/results/optimizer-100-cases.csv
+          if-no-files-found: warn
+          retention-days: 90
   frontend:
     runs-on: ubuntu-24.04
     defaults:

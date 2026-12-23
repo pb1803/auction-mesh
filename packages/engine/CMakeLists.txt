@@ -14,3 +14,9 @@ target_compile_options(optimizer_tests PRIVATE -UNDEBUG)
 enable_testing()
 add_test(NAME auction_engine_tests COMMAND auction_engine_tests)
 add_test(NAME optimizer_tests COMMAND optimizer_tests)
+
+# Seeded evaluation with an independent exhaustive-search oracle (<=12 players).
+add_executable(optimizer_evaluation ../../evals/optimizer_evaluation.cpp)
+target_link_libraries(optimizer_evaluation PRIVATE auction_engine)
+target_compile_options(optimizer_evaluation PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME optimizer_evaluation COMMAND optimizer_evaluation)
