@@ -1,113 +1,197 @@
-# AuctionMesh
-**Real-time multiplayer auction studio · C++20 + PostgreSQL + WebSockets + Next.js**
+# DraftArena / AuctionMesh
 
-[Open live application](https://auction-mesh.vercel.app) ·
-[Repository](https://github.com/pb1803/auction-mesh) ·
-[Master checklist](CHECKLIST.md) ·
-[Engineering plan](plan.md) ·
-[Frontend design system](docs/ui-design-system.md)
+**A real-time multiplayer sports auction platform with a transactional C++20 backend, Redis-coordinated WebSockets and exact squad optimization.**
 
-AuctionMesh is an engineering portfolio project demonstrating live auctions, database transaction isolation, server-authenticated room membership, WebSocket event fanout, exact constrained optimization and a polished responsive product interface.
+[Live demo](https://auction-mesh.vercel.app) · [Architecture](docs/architecture.md) · [Reproducible evaluations](evals/README.md) · [Local setup](docs/development.md) · [Engineering checklist](CHECKLIST.md)
 
-The game uses **fictional athletes and virtual credits**. No payments or real-money wagering.
+DraftArena is the product name; **AuctionMesh** is the existing repository and deployed-service name. The product lets a host organize a private auction, invite up to seven other franchises, nominate fictional players, and settle competing bids against a shared virtual-credit budget. A C++ branch-and-bound algorithm recommends legal squads based on remaining credits and role constraints.
+
+**This is a simulated engineering demo:** fictional player names, synthetic performance ratings and virtual credits. No payments, real-money bidding or real match predictions.
+
+## Preview
+
+**Verified live application:** [auction-mesh.vercel.app](https://auction-mesh.vercel.app). No Vercel or Render login is required to visit the site.
+
+![Actual deployed DraftArena landing page captured by Playwright](docs/screenshots/landing-desktop.png)
+
+| Auction dashboard | Mobile bidding |
+|---|---|
+| ![Actual desktop auction dashboard](docs/screenshots/overview-desktop.png) | ![Actual 390px mobile bidding screen](docs/screenshots/after-bid-mobile.png) |
+
+![Actual franchise results screen](docs/screenshots/results-desktop.png)
+
+These are **real Playwright screenshots** captured from the deployed site by the [browser acceptance workflow](.github/workflows/browser-ui.yml), not design mockups. If an image has not been committed yet, open the [latest UI artifact](https://github.com/pb1803/auction-mesh/actions/workflows/browser-ui.yml) instead.
+
+## Why this project?
+
+A live auction has difficult correctness constraints: two concurrent bids must agree on ordering; a player must have at most one winner; a franchise cannot spend more than its balance; accepted bids must survive a process restart. DraftArena uses **PostgreSQL transactions as the authority** and Redis only for disposable coordination, not for auction decisions.
+
+### Verified MVP capabilities
+
+- Private room creation, invitations and up to eight franchises with room-scoped membership tokens.
+- Host-only nomination and auction settlement; PostgreSQL-authoritative countdown deadline and automatic lot closure.
+- Authenticated REST bidding, server-side minimum increment / roster / budget checks, durable events and idempotent request replay.
+- WebSocket live room updates, 15-second online presence heartbeats, client reconnection and version-based reconciliation.
+- Redis-compatible 15-second version-checked snapshot/leaderboard caches, Pub/Sub fanout, presence and Lua-based request limits.
+- Exact C++20 constrained squad optimizer, player scouting, team analytics, results, CSV export and light/dark responsive dashboard.
+- Automated native C++ tests, PostgreSQL + Redis integration, three-backend outage tests, browser E2E, Docker smoke, hosted HTTPS/WSS test and synthetic performance benchmarks.
+
+## Architecture and correctness
+
+\`\`\`mermaid
+flowchart TB
+    U["Host and franchise browsers"] -->|"Next.js HTTPS"| V["Vercel frontend"]
+    V -->|"REST API"| S["Drogon C++20 API on Render"]
+    U <-->|"Authenticated WSS snapshots"| S
+    S <-->|"ACID transactions, FOR UPDATE"| P[("Neon PostgreSQL 17")]
+    S <-->|"Ephemeral cache, presence, rate limits"| R[("Render Key Value / Valkey — Redis protocol")]
+    S -.->|"Pub/Sub after commit"| R
+    S --> E["C++20 branch-and-bound optimizer"]
+    P --> L["room_events: durable ordered history"]
+\`\`\`
+
+1. A client sends a bid with a room bearer token and optional \`Idempotency-Key\`.
+2. The C++ service authenticates the membership in PostgreSQL and locks the room row with \`SELECT ... FOR UPDATE\`.
+3. It validates the current player, deadline, increment, remaining team credits, roster limit and idempotency record.
+4. It commits the accepted bid, current leader, monotonic room version, event and idempotency record in one database transaction.
+5. **Only after the commit**, it broadcasts the authoritative snapshot and publishes a best-effort Redis notification. Final settlement changes player ownership and team budget atomically.
+6. On Redis failure, caching and cross-node broadcasts degrade, but PostgreSQL remains authoritative. Clients fetch persisted state after reconnect.
+
+**Redis is deliberately not a durable event store.** See [Redis consistency model](docs/redis.md), [persistence](docs/persistence.md), and [API contract](docs/api.md).
+
+## Evaluation and results
+
+Evaluation focuses on **correctness before performance**. All benchmark players, budgets and scores are synthetic, and single-run CPU/network timings are not production SLAs.
+
+### Exact optimizer validation
+
+| Test | Verified result |
+|---|---:|
+| Seeded cases: 8–12 candidate players | 100 |
+| Exact C++ solver vs independent exhaustive search | **100/100 matched** |
+| Simple greedy comparator yielded feasible squads | 65/100 |
+| Greedy matched exact objective *and* cost | 11 cases |
+
+Each test compares feasibility, highest total simulated rating and lower-cost tie-break. The independent oracle enumerates at most 4,096 subsets per case. Fixed seed: \`20261223\`. The CI run exports a 100-row per-case CSV, including solver execution time and explored nodes. This is bounded validation of the exact solver, not ML model accuracy.
+
+### Reproducible API performance comparison
+
+Two GitHub Actions runs compared the earlier PostgreSQL-only server with the Redis-enabled server on an Ubuntu runner. Each build used **240 authenticated GETs across 12 workers, 30 sequential accepted bids**, two contending bids and budget assertions.
+
+| Measurement | Earlier baseline | Redis-enabled | Evaluation |
+|---|---:|---:|---|
+| Run 1 — Snapshot GET p50 | 50.184 ms | 41.450 ms | Observed faster |
+| Run 1 — Snapshot GET throughput | 189.99 req/s | 198.34 req/s | Observed higher |
+| Run 1 — Accepted bid p50 | 19.904 ms | 21.944 ms | Observed slower |
+| Run 2 — Snapshot GET p50 | 41.832 ms | 43.446 ms | Observed slower |
+| Run 2 — Snapshot GET throughput | 219.58 req/s | 235.51 req/s | Observed higher |
+| Run 2 — Accepted bid p50 | 15.041 ms | 15.843 ms | Observed slower |
+
+**Interpretation:** These runs do **not** justify claiming a universal latency improvement; runner variability is material and writes incur additional coordination. The Redis design primarily addresses distributed messaging, temporary data and reliability.
+
+- [Benchmark run 1 and raw artifacts](https://github.com/pb1803/auction-mesh/actions/runs/50597503493)
+- [Benchmark run 2 and raw artifacts](https://github.com/pb1803/auction-mesh/actions/runs/50597896624)
+- [100-case optimizer evaluation and methodology](evals/README.md)
+
+### Correctness and deployment tests
+
+| Scope | Verification |
+|---|---|
+| C++ engine, optimizer, backend, frontend and Docker | [Latest CI workflow](https://github.com/pb1803/auction-mesh/actions/workflows/ci.yml) |
+| Eight-person auction, concurrent bidding and state restart recovery | [PostgreSQL integration suite](tests/integration/) |
+| Two Redis-connected servers, Redis outage, TTL presence, Pub/Sub and expiry | [Redis integration suite](tests/integration/test_redis.py) |
+| Hosted Vercel + Render + Neon + Redis: HTTPS, WSS, bidding and settlement | [Successful production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50598194699) |
+| Actual desktop/mobile-width create/join/bid/results flow | [Successful Chromium browser run](https://github.com/pb1803/auction-mesh/actions/runs/50598320656) |
+
+**Limitations of the evidence:** Small synthetic auction rooms, no published code-coverage percentage, no hosted multi-instance test, no long-duration soak test and no real-device Safari test.
 
 ## Stack
-| Layer | Technology |
-|---|---|
-| Domain engine and optimizer | C++20, CMake, exact branch-and-bound |
-| HTTP/WebSocket backend | C++20, Drogon, libpq, OpenSSL |
-| Database | Neon PostgreSQL 17, SQL migrations |
-| Frontend | Next.js 15, TypeScript, React 19, Tailwind CSS v4 |
-| UI library | Radix UI, locally owned shadcn-style primitives, CVA, Sonner, Recharts, Lucide |
-| Testing | C++ unit tests, HTTP+WebSocket integration, multi-client concurrency, process restart, Docker smoke |
-| Hosting | Vercel Hobby, Render Free (Singapore), Neon Free (Singapore) |
 
-## Features currently working
-- Create a private auction and invite other participants with room code or link.
-- Join one of up to eight competing franchises; authenticated host has exclusive nomination/closure privileges.
-- View player scouting catalog, rating and position filters, and real-time nominations.
-- Bid with a clear minimum increment; backend validates roster capacity, ownership and budgets.
-- Record winning bids, player sales and budget settlement atomically in PostgreSQL transactions.
-- Recover state after reconnect and API restart, retaining event version history.
-- Compare team budgets, rosters and live auction spend.
-- Inspect provisional/final rankings and notable acquisitions; export standings to CSV.
-- Use exact C++ branch-and-bound optimizer to select a role-constrained squad within available credits.
-- Switch between desktop/mobile dashboards and optional dark mode.
-- Production HTTPS and WSS flow is covered by a public smoke test.
+| Area | Implemented technology | Responsibility |
+|---|---|---|
+| Core engine | C++20, STL, CMake | Auction rules, data structures, exact branch-and-bound |
+| API + real time | C++20, Drogon, WebSockets, OpenSSL | Authenticated live auction commands and broadcasts |
+| Durable database | PostgreSQL 17 (Neon), libpq | ACID bidding, foreign keys, concurrency locks, event log |
+| Distributed coordination | Render Key Value (Valkey / Redis protocol), hiredis | Optional TTL caching, Pub/Sub, participant presence, Lua request limits |
+| Frontend | Next.js 15, React 19, TypeScript | Player scouting, auction control, team ranking, bidding |
+| Interface | Tailwind CSS v4, Radix UI, Recharts, Sonner, Lucide | Accessible primitives, charts, notifications and responsive UI |
+| Delivery + tests | Docker, GitHub Actions, Playwright, Python | Reproducible integration, performance comparison and public smoke |
 
-## Architecture
-\`\`\`mermaid
-flowchart TD
-  User[Web browser] -->|HTTPS REST| V[Vercel Next.js]
-  V -->|API rewrite| R[Render Free Drogon C++20 server]
-  User <-->|Secure room WebSockets| R
-  R -->|PostgreSQL row-lock transactions| N[(Neon PostgreSQL)]
-  R -->|Constrained recommendations| O[C++20 exact optimizer]
-\`\`\`
-The standalone C++ rule engine is independently tested; integration of that library into the persistence adapter is a future refactoring milestone.
+## Getting started
 
-## Run locally using Docker
-Install Docker + Docker Compose, then:
+**Prerequisites:** Docker Desktop with Compose v2; sufficient memory to build the C++ API and Next.js frontend.
+
 \`\`\`bash
 git clone https://github.com/pb1803/auction-mesh.git
 cd auction-mesh
 docker compose up --build
 \`\`\`
-Open **http://localhost:3000**.
 
-The first launch initializes PostgreSQL through \`database/001_init.sql\` and \`database/002_sessions.sql\`. Only delete the local Docker volume if you explicitly want to discard demo data:
-\`\`\`bash
-docker compose down -v
-\`\`\`
+Open [http://localhost:3000](http://localhost:3000). The API is at [http://localhost:8080/api/ready](http://localhost:8080/api/ready). Docker Compose creates disposable-development PostgreSQL and Redis instances and applies migrations \`001\`, \`002\` and \`003\` **when the Postgres volume is first created**.
 
-## Manual development
-See [docs/development.md](docs/development.md). Backend uses \`DATABASE_URL\`, \`APP_ORIGIN\`, \`AUCTIONMESH_BIND\`, \`PORT\`; frontend uses \`API_ORIGIN\` and \`NEXT_PUBLIC_WS_URL\`. Copy example environment files and configure your own local secrets. **Do not place a Neon password or bearer token into GitHub.**
+For an existing local database volume, apply migration 003 without deleting saved rooms:
 
-## Tests
-- \`ctest --test-dir build --output-on-failure\` — C++ engine and optimizer.
-- \`tests/integration/test_rooms.py\` — eight-member room, competing bids, host permissions, WSS broadcast and event ordering against a PostgreSQL test container.
-- \`tests/integration/check_restart.py\` — API restart preserves room state.
-- \`docker build -f apps/server/Dockerfile -t auctionmesh-api .\` — production Docker package.
-- \`tests/production_smoke.py\` — actual hosted Vercel → Render → Neon HTTPS/WSS test.
-
-CI references: [expanded backend & Docker](https://github.com/pb1803/auction-mesh/actions/runs/50032030556),
-[UI build](https://github.com/pb1803/auction-mesh/actions/runs/50073003086),
-[hosted smoke](https://github.com/pb1803/auction-mesh/actions/runs/50073302145).
-
-## Next engineering milestones
-See [CHECKLIST.md](CHECKLIST.md) for a prioritized, complete master checklist. Highest-value outstanding work: server-owned auction timers, host recovery, custom player pools and auction configuration, stronger rate limiting and load tests, accessible browser/mobile QA, final results screen and a recorded interview demo.
-
-## Free hosting notes
-Render Free may suspend idle instances, so reconnecting clients can see a cold start; Neon has resource/compute quotas; Vercel Hobby is suitable for this personal portfolio application. These are not paid production uptime guarantees.
-
-
-## Redis & PostgreSQL upgrade (December 2026)
-Redis is an optional coordination layer, **not** the source of auction truth.
-
-| Responsibility | PostgreSQL | Redis |
-|---|---|---|
-| Accepted bids, winners, budgets, sessions | **Authoritative** SQL transaction + row lock | Never authoritative |
-| Current player, deadline, live room view | Authoritative and versioned | 15s version-checked snapshot cache |
-| Leaderboard | Deterministic from persisted players | 15s version-checked cache |
-| Cross-instance WebSockets | Durable room_events and reconnect snapshots | Best-effort Pub/Sub notice after commit |
-| Participant presence | Verified room membership | 45s heartbeat TTL |
-| Request throttling | Final auth and validity checks | Lua-atomic 60s counters; local fallback |
-
-The server now stores an absolute SQL \`lot_deadline\`, expires lots automatically under a PostgreSQL lock and accepts optional \`Idempotency-Key\` headers for safe bid retries. Browser clients reconcile PostgreSQL state on reconnect, ignore older WebSocket versions and refresh presence every 15 seconds.
-
-**Run with Redis for free locally:** \`docker compose up --build\` starts PostgreSQL, Redis, the C++ API and Next.js. Existing Docker database volumes require the additive migration:
 \`\`\`bash
 docker compose exec -T db psql -U auctionmesh -d auctionmesh < database/003_redis_coordination.sql
 \`\`\`
-No existing working files or production data need to be reset.
 
-**Production status (20 Dec 2026):** Vercel frontend, Render Free C++ backend, Neon PostgreSQL and a free, volatile Render Key Value (Valkey 8 / Redis protocol) instance are connected. The Redis service is in Render's private Singapore network; no public TCP or Redis password was exposed. The hosted production smoke verified Redis-backed presence, server-owned lot deadlines, idempotent bids, WSS fanout, atomic PostgreSQL settlement and leaderboard data. Only one backend instance is hosted; cross-instance fanout was exercised in CI.
+\`\`\`bash
+docker compose exec redis redis-cli PING  # Expect PONG
+\`\`\`
 
-**Engineering details:** [Architecture](docs/architecture.md) · [Redis failure model](docs/redis.md) · [API & idempotency](docs/api.md) · [Local setup](docs/development.md) · [Resume bullets](docs/resume-achievements.md)
+Do not run \`docker compose down -v\` unless you intend to erase your local Postgres data. API environment variables are documented in [apps/server/.env.example](apps/server/.env.example), frontend variables in [apps/web/.env.example](apps/web/.env.example). Redis is optional to application correctness; the production Redis instance is reachable via private Render networking, **not** a public Redis port.
 
-**Verification:** [Final multi-instance Redis CI](https://github.com/pb1803/auction-mesh/actions/runs/50597896630) · [Hosted Redis production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50598194699) · [Initial benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597503493) · [Repeated benchmark](https://github.com/pb1803/auction-mesh/actions/runs/50597896624)
+### Build and run native tests
 
-The first bounded local benchmark (one CI run, not a production performance claim) observed snapshot GET median **50.18 → 41.45 ms**, p95 **141.90 → 135.90 ms**, throughput **189.99 → 198.34 req/s**. Sequential accepted-bid median was **19.90 → 21.94 ms** (slower) while p95 was **106.28 → 65.02 ms** (lower). View raw artifacts before using figures in a resume.
+\`\`\`bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+./build/packages/engine/optimizer_evaluation > optimizer-100-cases.csv
+\`\`\`
 
+Building the backend outside Docker additionally requires Drogon, hiredis, OpenSSL, PostgreSQL development headers and the other native libraries listed in the [server Dockerfile](apps/server/Dockerfile).
 
-**Benchmark repeatability:** A second CI comparison observed snapshot throughput 219.58 → 235.51 req/s, but snapshot p50 41.832 → 43.446 ms and accepted-bid p50 15.041 → 15.843 ms were slower. Measurements vary across runner loads; these are not production SLAs or statistically validated speedups.
+### First-time demo (3–5 minutes)
+
+1. Open the live application in a normal browser and select **Launch my auction**. Enter a host display name and franchise name.
+2. Copy the displayed room code or invitation link. Open a separate incognito window (or another device), select **Join auction**, and create a competing franchise.
+3. From the host dashboard, open **Player market**, inspect role/rating/price, and nominate an available player.
+4. Observe the server-controlled countdown in both sessions. Place a bid from the guest, and optionally outbid it from the host or another participant.
+5. The host can close the lot, or the deadline will automatically settle it. Check player ownership, franchise budgets and the activity log.
+6. Run **Squad optimizer** and inspect simulated ratings and budget constraints. Open **Results** to see rankings, share the table or export CSV.
+7. Refresh both windows to demonstrate state recovery and presence synchronization.
+
+All players and scores are fictional. API responses and error codes are documented in [docs/api.md](docs/api.md).
+
+## Repository structure
+
+\`\`\`text
+apps/
+  server/src/                 # Drogon API, PostgreSQL store, Redis bridge
+  web/src/                    # Next.js pages, hooks, reusable UI
+database/                     # 001–003 additive PostgreSQL migrations
+packages/engine/              # Standalone auction engine and exact optimizer
+tests/
+  integration/                # Concurrent bids, Redis, restart and WebSockets
+  load/                       # Before/after HTTP benchmark scripts
+  production_smoke.py         # Hosted HTTPS and WSS acceptance
+evals/
+  optimizer_evaluation.cpp    # Seeded exact-vs-brute-force assessment
+  README.md                   # Evaluation methodology and commands
+docs/                         # Architecture, Redis, API, setup, interview notes
+.github/workflows/            # CI, browser E2E, production smoke and benchmarks
+CHECKLIST.md                  # Implemented, partial and future enhancements
+\`\`\`
+
+## Current status and honest limitations
+
+**Working MVP:** Host/guest room lifecycle, role-limited roster auction, PostgreSQL-authoritative bidding, persistent deadlines, reconciliation, optimizer and results. Automated tests cover major success and failure paths.
+
+**Not completed:** Account-based host recovery across devices; configurable player imports and auction rules; professional accessibility audit; real Android/iOS Safari evaluation; hosted multi-instance horizontal scale; PostgreSQL connection pooling; comprehensive adversarial/load-soak evaluation. The solver intentionally limits shortlist input to **24 candidates**. Render Free may sleep or cold-start after inactivity.
+
+**Future work:** Authenticated host recovery, customizable tournaments, observability, real-device and security tests, connection pooling and additional benchmarks. See [CHECKLIST.md](CHECKLIST.md). No unrelated AI/ML model is claimed.
+
+## License and acknowledgments
+
+No open-source license has been selected or added to this repository. **Do not assume permission to redistribute or reuse the source code** without authorization from the repository owner. No third-party athlete photos, paid datasets or real-world performance results are bundled. The interface uses the dependencies listed in \`apps/web/package.json\` under their respective upstream licenses.

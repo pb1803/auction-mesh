@@ -10,3 +10,7 @@ cmake-build-*/
 .DS_Store
 .vercel/
 coverage/
+evals/results/
+apps/web/ui-artifacts/
+*.pyc
+__pycache__/

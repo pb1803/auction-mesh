@@ -4,13 +4,14 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/browser-ui.yml
       - apps/web/tests/ui-smoke.mjs
       - apps/web/src/hooks/**
       - apps/web/src/components/auction/**
       - apps/web/src/lib/**
       - apps/web/src/app/**
 permissions:
-  contents: read
+  contents: write
 jobs:
   browser:
     runs-on: ubuntu-24.04
@@ -39,3 +40,19 @@ jobs:
           path: apps/web/ui-artifacts/*.png
           if-no-files-found: ignore
           retention-days: 7
+      - name: Persist verified real screenshots into documentation
+        if: success() && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p docs/screenshots
+          cp apps/web/ui-artifacts/landing-desktop.png docs/screenshots/landing-desktop.png
+          cp apps/web/ui-artifacts/overview-desktop.png docs/screenshots/overview-desktop.png
+          cp apps/web/ui-artifacts/overview-mobile.png docs/screenshots/overview-mobile.png
+          cp apps/web/ui-artifacts/after-bid-mobile.png docs/screenshots/after-bid-mobile.png
+          cp apps/web/ui-artifacts/results-desktop.png docs/screenshots/results-desktop.png
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: refresh verified live application screenshots [skip ci]"
+            git push origin HEAD:main
+          fi
