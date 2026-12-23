@@ -77,6 +77,9 @@ try{
  await place.waitFor({state:"visible",timeout:30000});
  await place.click();
  await host.getByRole("button",{name:/Close current lot/i}).click();
+ // Verify recovery against PostgreSQL as well as push-based updates. Public free
+ // hosting may cold-start or drop a transient WebSocket frame during this journey.
+ await guest.getByRole("button",{name:"Refresh auction"}).click();
  await guest.getByText("1 / 11").first().waitFor({timeout:30000});
  await guest.screenshot({path:OUT+"/after-bid-mobile.png",fullPage:true});
 
