@@ -2,7 +2,7 @@
 
 **A real-time multiplayer sports auction platform with a transactional C++20 backend, Redis-coordinated WebSockets and exact squad optimization.**
 
-[Live demo](https://auction-mesh.vercel.app) · [Architecture](docs/architecture.md) · [Reproducible evaluations](evals/README.md) · [Local setup](docs/development.md) · [Engineering checklist](CHECKLIST.md)
+[Live demo](https://auction-mesh.vercel.app) · [Architecture](docs/architecture.md) · [Reproducible evaluations](evals/README.md) · [Local setup](docs/development.md) · [Engineering checklist](CHECKLIST.md) · [Interview demo guide](docs/interview-guide.md)
 
 DraftArena is the product name; **AuctionMesh** is the existing repository and deployed-service name. The product lets a host organize a private auction, invite up to seven other franchises, nominate fictional players, and settle competing bids against a shared virtual-credit budget. A C++ branch-and-bound algorithm recommends legal squads based on remaining credits and role constraints.
 
@@ -20,7 +20,7 @@ DraftArena is the product name; **AuctionMesh** is the existing repository and d
 
 ![Actual franchise results screen](docs/screenshots/results-desktop.png)
 
-These are **real Playwright screenshots** captured from the deployed site by the [browser acceptance workflow](.github/workflows/browser-ui.yml), not design mockups. If an image has not been committed yet, open the [latest UI artifact](https://github.com/pb1803/auction-mesh/actions/workflows/browser-ui.yml) instead.
+These are **real Playwright screenshots** captured from the deployed site by the [browser acceptance workflow](.github/workflows/browser-ui.yml), not design mockups. All five preview images are committed under [docs/screenshots/](docs/screenshots/) from a successful hosted-browser acceptance run; they are not generated mockups.
 
 ## Why this project?
 
@@ -91,7 +91,7 @@ Two GitHub Actions runs compared the earlier PostgreSQL-only server with the Red
 
 - [Benchmark run 1 and raw artifacts](https://github.com/pb1803/auction-mesh/actions/runs/50597503493)
 - [Benchmark run 2 and raw artifacts](https://github.com/pb1803/auction-mesh/actions/runs/50597896624)
-- [100-case optimizer evaluation and methodology](evals/README.md)
+- [Optimizer methodology](evals/README.md) · [Measured results](evals/RESULTS.md) · [Optimizer CI evidence](https://github.com/pb1803/auction-mesh/actions/runs/51303583492)
 
 ### Correctness and deployment tests
 
@@ -101,7 +101,7 @@ Two GitHub Actions runs compared the earlier PostgreSQL-only server with the Red
 | Eight-person auction, concurrent bidding and state restart recovery | [PostgreSQL integration suite](tests/integration/) |
 | Two Redis-connected servers, Redis outage, TTL presence, Pub/Sub and expiry | [Redis integration suite](tests/integration/test_redis.py) |
 | Hosted Vercel + Render + Neon + Redis: HTTPS, WSS, bidding and settlement | [Successful production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50598194699) |
-| Actual desktop/mobile-width create/join/bid/results flow | [Successful Chromium browser run](https://github.com/pb1803/auction-mesh/actions/runs/50598320656) |
+| Actual desktop/mobile-width create/join/bid/results flow | [Successful final Chromium browser run](https://github.com/pb1803/auction-mesh/actions/runs/51304550611) |
 
 **Limitations of the evidence:** Small synthetic auction rooms, no published code-coverage percentage, no hosted multi-instance test, no long-duration soak test and no real-device Safari test.
 

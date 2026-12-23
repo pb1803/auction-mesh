@@ -42,3 +42,14 @@ Workload: 240 authenticated GET requests at 12 workers, plus 30 sequential accep
 - Standalone C++ engine and persistent SQL rule consolidation.
 
 Source of truth: [CHECKLIST.md](CHECKLIST.md), [docs/redis.md](docs/redis.md), [docs/architecture.md](docs/architecture.md).
+
+
+## Placement-ready MVP evaluation (23 December 2026)
+- Full hosted MVP workflow already exists: private host/guest room, nominations, virtual-credit bidding, atomic SQL settlement, WebSocket event sync, simulator, optimizer, results, CSV.
+- **100/100** seeded 8–12 candidate exact optimizer evaluations matched an independent exhaustive reference; greedy comparator feasible in 65/100 and matched score/tie-break cost on 11. CI: https://github.com/pb1803/auction-mesh/actions/runs/51303583492.
+- A permanent recruiter-facing README now includes embedded *real deployed application* screenshots and honest evaluation tables. Five PNGs are committed under docs/screenshots.
+- Current screenshot-producing browser verification PASSED: https://github.com/pb1803/auction-mesh/actions/runs/51304550611 (host/guest flow, refresh after settlement, analytics, results, theme, desktop and mobile-width).
+- Native engine/server/frontend/Docker CI PASSED on final implementation branch: https://github.com/pb1803/auction-mesh/actions/runs/51304550604.
+- Interview guide: docs/interview-guide.md. Full evaluation methodology: evals/README.md. Recorded results: evals/RESULTS.md.
+- Remaining work is explicit in CHECKLIST.md and does not block the demonstrated MVP: account recovery, custom auctions, load-soak, mobile Safari/accessibility/security audit and robust multi-instance hosted scaling.
+- No licensing terms were invented; repository still has no LICENSE.

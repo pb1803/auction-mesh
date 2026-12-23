@@ -1,6 +1,6 @@
 # AuctionMesh — Master completion checklist
 
-> Status updated 17 December 2026. Only a checked box represents an implemented, verified milestone.
+> Status updated 23 December 2026. Checked boxes indicate implemented milestones with source/test evidence; this checklist is not a production-readiness certification.
 > This document is the source of truth for remaining engineering work.
 
 ## Phase A — Functional core (complete)
@@ -19,7 +19,7 @@
 - [x] Expose squad optimizer API and frontend recommendation view.
 
 ## Phase B — Deployment and verification (complete)
-- [x] Apply two database migrations to existing Neon project (PostgreSQL 17, Singapore).
+- [x] Apply three additive database migrations to existing Neon project (PostgreSQL 17, Singapore).
 - [x] Create restricted read/write PostgreSQL application role.
 - [x] Package complete local development stack with Docker Compose.
 - [x] Compile and smoke-test production Drogon Docker image in CI.
@@ -55,7 +55,7 @@
 
 ## Phase D — Product completeness (next priorities)
 - [ ] Integrate standalone C++ domain engine rules directly into the SQL-backed API to avoid duplicated rule implementations.
-- [ ] Implement a server-authoritative timer and deterministic automatic lot closure.
+- [x] Implement PostgreSQL-authoritative lot deadlines, a frontend countdown and transactional automatic lot closure.
 - [ ] Add configurable franchise budgets, roster size, bid increments and role constraints.
 - [ ] Add host-managed player pool creation, CSV import and validation.
 - [ ] Add persistent account/recovery flow for room hosts and invited participants.
@@ -64,7 +64,7 @@
 - [x] Add final results view with rankings, best-value picks and shareable summary.
 - [ ] Add server-side pagination/limits for large event and player pools.
 - [ ] Improve empty/loading/error/reconnect interfaces using tested designs.
-- [ ] Update optimizer when constraints change; benchmark vs greedy alternatives.
+- [x] Validate current exact optimizer against independent exhaustive search and a simple greedy comparator on 100 seeded cases (future customizable constraints remain open).
 
 ## Phase E — Interview-ready quality gate
 - [ ] Concurrency/load test at 8 users and simulated 50–200 simultaneous requests.
@@ -73,14 +73,14 @@
 - [ ] Implement backup/restore drill and migration rollback procedure.
 - [ ] Lock dependency versions, review vulnerabilities and add CI security scanning.
 - [ ] Measure latency, database query cost, cold start and memory usage on free tiers.
-- [ ] Create architecture diagram, demo data and faculty/interview walkthrough.
-- [ ] Write README case study: concurrency race, SQL lock, optimization complexity and trade-offs.
+- [x] Create Mermaid architecture diagram, fictional demo workflow and recruiter/interview walkthrough.
+- [x] Write professional README case study: race serialization, SQL locks, optimization complexity, Redis trade-offs and verified evaluation results.
 - [x] Public-hosted HTTPS/WSS end-to-end acceptance test.
 - [x] Chromium desktop + phone-width responsive acceptance test.
 - [ ] Final accessibility, real-device mobile browser and load/security acceptance checks.
 
 ## Optional advanced roadmap
-- [ ] Cross-instance WebSocket fanout with pub/sub and multiple server replicas.
+- [ ] Operate multiple hosted C++ server replicas and verify Redis Pub/Sub production fanout (two-instance CI is already passing).
 - [ ] Spectator-only view, replay timeline and exportable auction history.
 - [ ] Conflict-free draft queue and configurable nomination policy.
 - [ ] Live presentation mode with projector-friendly auction stage.
@@ -92,7 +92,7 @@ The auction uses fictional players and virtual credits only; no betting, actual 
 
 ## Verified browser evidence
 - [x] [Browser UI suite](https://github.com/pb1803/auction-mesh/actions/runs/50075872866) — desktop and 390px responsive Chromium, room entry, host nomination, guest bidding, settlement, analytics, results and dark mode. Nine screenshot artifacts are attached to the run.
-- [x] [Latest four-job CI](https://github.com/pb1803/auction-mesh/actions/runs/50075872823) — C++ engine, server integration, frontend production build and Docker smoke all green.
+- [x] [Four-job baseline CI](https://github.com/pb1803/auction-mesh/actions/runs/50075872823) — C++ engine, server integration, frontend production build and Docker smoke all green.
 - [x] [Hosted production smoke](https://github.com/pb1803/auction-mesh/actions/runs/50073302145) — public Vercel/Render/Neon HTTPS and WSS end-to-end tests green.
 
 
@@ -121,3 +121,19 @@ The auction uses fictional players and virtual credits only; no betting, actual 
 - [ ] Support configurable auction durations and host pause/resume.
 - [ ] Extend security, frontend accessibility and cross-browser tests.
 - [ ] Unify standalone C++ rule engine and transactional SQL-backed runtime validations.
+
+
+## Phase G — Resume MVP finalization (2026-12-23)
+- [x] Audit current repository, CI, public deployment and known limitations without recreating working code.
+- [x] Extend C++ optimization evaluation with 100 seeded cases and a separate exhaustive-search reference.
+- [x] Record verified 100/100 exact solver oracle agreement; include transparent greedy comparator.
+- [x] Publish reproducible CMake/CTest evaluation, per-case CSV CI artifact and methodology under evals/.
+- [x] Document both measured Redis before/after benchmark runs, including slower write-path observations.
+- [x] Replace stale README with project positioning, system diagram, evaluation, setup, usage, architecture and limitations.
+- [x] Correct outdated optimizer and persistence documentation.
+- [x] Prepare a concise resume package, interview explanations and questions.
+- [x] Capture actual hosted landing/dashboard/mobile/results images and publish five persistent PNGs in docs/screenshots/.
+- [x] Re-run real hosted desktop/390px browser test, including post-settlement SQL recovery, with green result.
+- [x] Re-run C++ engine, backend integration, frontend and Docker CI on final code.
+- [ ] Run formal accessibility/security audits, real-device Safari and cross-browser testing (not MVP blockers).
+- [ ] Acquire stable long-running hosting / observability for production-grade uptime (not needed for a free-tier demo).
