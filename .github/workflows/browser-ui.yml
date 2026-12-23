@@ -42,6 +42,7 @@ jobs:
           retention-days: 7
       - name: Persist verified real screenshots into documentation
         if: success() && github.ref == 'refs/heads/main'
+        working-directory: ${{ github.workspace }}
         run: |
           mkdir -p docs/screenshots
           cp apps/web/ui-artifacts/landing-desktop.png docs/screenshots/landing-desktop.png
